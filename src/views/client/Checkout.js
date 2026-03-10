@@ -1,22 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import {
+  Box,
+  Button,
+  Checkbox,
+  Divider,
+  FormControl,
+  FormControlLabel,
+  FormGroup,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Radio,
+  RadioGroup,
+  Select,
+  TextField,
+  Typography,
+  FormControlLabel as MuiFormControlLabel,
+} from '@mui/material';
 import { fetchForm } from '../../actions/formActions';
 import { fetchClientCart } from '../../actions/cartActions';
 import { fetchPaymentMethods } from '../../actions/paymentActions';
 import api from '../../services/api';
-import { Card, CardContent, Typography, Button, Grid, TextField, Select, MenuItem, FormControl, InputLabel, FormGroup, Checkbox, FormControlLabel, Box, Divider, Paper, RadioGroup, Radio, FormControlLabel as MuiFormControlLabel } from '@mui/material';
+import { validateCoupon } from '../../services/apiFunctions';
 import { API_BASE_URL } from '../../constants';
 
 const Checkout = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { form } = useSelector(state => state.forms);
-  const { cart, items } = useSelector(state => state.cart);
-  const { paymentMethods } = useSelector(state => state.payments);
-  const { token } = useSelector(state => state.user);
+  const { form } = useSelector((state) => state.forms);
+  const { items } = useSelector((state) => state.cart);
+  const { paymentMethods } = useSelector((state) => state.payments);
+  const { token } = useSelector((state) => state.user);
   const [formData, setFormData] = useState({});
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [couponValidation, setCouponValidation] = useState(null);
+  const [couponError, setCouponError] = useState('');
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -31,77 +53,94 @@ const Checkout = () => {
   }, [dispatch, token]);
 
   const handleInputChange = (fieldName, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [fieldName]: value
+    setFormData((previous) => ({
+      ...previous,
+      [fieldName]: value,
     }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    try {
-      // Prepare form responses
-      const responses = form?.campoFormularios?.map(field => {
-        let respuesta = formData[`${field.etiqueta}:${field.id}`] || field.value || '';
-
-        // For select fields, send the selected option object
-        if (field.tipo === 'select' && respuesta) {
-          const selectedOption = field.opcionCampos?.find(option => option.valor === respuesta);
-          respuesta = selectedOption || respuesta;
-        }
-
-        return {
-          pregunta: field,
-          respuesta: respuesta,
-          formularioId: form.id
-        };
-      }) || [];
-
-      // Prepare order data
-      const selectedPaymentMethodObj = paymentMethods?.find(method => method.id.toString() === selectedPaymentMethod);
-      const orderData = {
-        formResponses: responses,
-        cartItems: items?.filter(item => item.enable) || [],
-        total: calculateTotal(),
-        paymentMethod: selectedPaymentMethodObj
-      };
-
-      // Send to API
-      const result = await api.post('/purchase-orders', orderData, token);
-      console.log('Order created:', result);
-
-      // Navigate to purchase summary page with order data
-      navigate('/client/purchase-summary', {
-        state: {
-          orderData: result,
-          cartItems: items?.filter(item => item.enable) || [],
-          total: calculateTotal(),
-          paymentMethod: selectedPaymentMethodObj
-        }
-      });
-
-    } catch (error) {
-      console.error('Error creating order:', error);
-      // Handle error (show message to user)
-    }
-  };
-
-  const calculateTotal = () => {
+  const calculateSubtotal = () => {
     if (!items) return 0;
     return items
-      .filter(item => item.enable)
+      .filter((item) => item.enable)
       .reduce((total, item) => {
         const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
         return total + (price * item.quantity);
       }, 0);
   };
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('es-MX', {
-      style: 'currency',
-      currency: 'MXN'
-    }).format(price);
+  const calculateTotal = () => couponValidation?.total ?? calculateSubtotal();
+
+  const formatPrice = (price) => new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+  }).format(price);
+
+  const handleValidateCoupon = async () => {
+    if (!couponCode.trim()) {
+      setCouponError('Ingresa un codigo de cupon.');
+      setCouponValidation(null);
+      return;
+    }
+
+    try {
+      setValidatingCoupon(true);
+      setCouponError('');
+      const validation = await validateCoupon({
+        code: couponCode.trim(),
+        subtotal: calculateSubtotal(),
+      }, token);
+      setCouponValidation(validation);
+    } catch (error) {
+      setCouponValidation(null);
+      setCouponError(error.message || 'No fue posible validar el cupon.');
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    try {
+      const responses = form?.campoFormularios?.map((field) => {
+        let respuesta = formData[`${field.etiqueta}:${field.id}`] || field.value || '';
+
+        if (field.tipo === 'select' && respuesta) {
+          const selectedOption = field.opcionCampos?.find((option) => option.valor === respuesta);
+          respuesta = selectedOption || respuesta;
+        }
+
+        return {
+          pregunta: field,
+          respuesta,
+          formularioId: form.id,
+        };
+      }) || [];
+
+      const selectedPaymentMethodObj = paymentMethods?.find((method) => method.id.toString() === selectedPaymentMethod);
+      const orderData = {
+        formResponses: responses,
+        cartItems: items?.filter((item) => item.enable) || [],
+        total: calculateTotal(),
+        paymentMethod: selectedPaymentMethodObj,
+        couponCode: couponValidation?.coupon?.code || undefined,
+      };
+
+      const result = await api.post('/purchase-orders', orderData, token);
+
+      navigate('/client/purchase-summary', {
+        state: {
+          orderData: result,
+          cartItems: items?.filter((item) => item.enable) || [],
+          total: calculateTotal(),
+          paymentMethod: selectedPaymentMethodObj,
+          coupon: couponValidation,
+        },
+      });
+    } catch (error) {
+      console.error('Error creating order:', error);
+    }
   };
 
   const renderField = (field) => {
@@ -118,7 +157,7 @@ const Checkout = () => {
             placeholder={field.placeholder}
             required={field.requerido}
             value={formData[`${field.etiqueta}:${field.id}`] || field.value || ''}
-            onChange={(e) => handleInputChange(`${field.etiqueta}:${field.id}`, e.target.value)}
+            onChange={(event) => handleInputChange(`${field.etiqueta}:${field.id}`, event.target.value)}
             sx={{ mb: 2 }}
           />
         );
@@ -133,7 +172,7 @@ const Checkout = () => {
             type="email"
             name={`${field.etiqueta}:${field.id}`}
             value={formData[`${field.etiqueta}:${field.id}`] || field.value || ''}
-            onChange={(e) => handleInputChange(`${field.etiqueta}:${field.id}`, e.target.value)}
+            onChange={(event) => handleInputChange(`${field.etiqueta}:${field.id}`, event.target.value)}
             sx={{ mb: 2 }}
           />
         );
@@ -149,7 +188,7 @@ const Checkout = () => {
             multiline
             rows={3}
             value={formData[`${field.etiqueta}:${field.id}`] || field.value || ''}
-            onChange={(e) => handleInputChange(`${field.etiqueta}:${field.id}`, e.target.value)}
+            onChange={(event) => handleInputChange(`${field.etiqueta}:${field.id}`, event.target.value)}
             sx={{ mb: 2 }}
           />
         );
@@ -161,7 +200,7 @@ const Checkout = () => {
               name={`${field.etiqueta}:${field.id}`}
               label={field.etiqueta}
               value={formData[`${field.etiqueta}:${field.id}`] || field.value || ''}
-              onChange={(e) => handleInputChange(`${field.etiqueta}:${field.id}`, e.target.value)}
+              onChange={(event) => handleInputChange(`${field.etiqueta}:${field.id}`, event.target.value)}
             >
               {field.opcionCampos?.map((option) => (
                 <MenuItem key={option.id} value={option.valor}>
@@ -177,20 +216,20 @@ const Checkout = () => {
             {field.opcionCampos?.map((option) => (
               <FormControlLabel
                 key={option.id}
-                control={
+                control={(
                   <Checkbox
                     name={`${field.etiqueta}:${field.id}`}
                     checked={formData[`${field.etiqueta}:${field.id}`]?.includes(option.valor) || false}
-                    onChange={(e) => {
+                    onChange={(event) => {
                       const currentValues = formData[`${field.etiqueta}:${field.id}`] || [];
-                      if (e.target.checked) {
+                      if (event.target.checked) {
                         handleInputChange(`${field.etiqueta}:${field.id}`, [...currentValues, option.valor]);
                       } else {
-                        handleInputChange(`${field.etiqueta}:${field.id}`, currentValues.filter(v => v !== option.valor));
+                        handleInputChange(`${field.etiqueta}:${field.id}`, currentValues.filter((value) => value !== option.valor));
                       }
                     }}
                   />
-                }
+                )}
                 label={option.etiqueta}
               />
             ))}
@@ -205,11 +244,10 @@ const Checkout = () => {
     <div className="bg-light min-vh-100 py-5">
       <div className="container">
         <div className="row">
-          {/* Contact Form - Left Side */}
           <div className="col-lg-7 mb-4">
             <Paper elevation={2} sx={{ p: 3, borderRadius: 2 }}>
               <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: '#333', mb: 3 }}>
-                Cómo quieres recibir tu compra
+                Como quieres recibir tu compra
               </Typography>
 
               <form onSubmit={handleSubmit}>
@@ -232,25 +270,24 @@ const Checkout = () => {
                 <Divider sx={{ my: 3 }} />
 
                 <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
-                  Método de pago
+                  Metodo de pago
                 </Typography>
                 <Typography variant="body2" color="textSecondary" sx={{ mb: 3 }}>
-                  Selecciona tu método de pago preferido
+                  Selecciona tu metodo de pago preferido
                 </Typography>
 
-                {/* Payment Methods */}
                 <Box sx={{ mb: 3 }}>
                   <FormControl component="fieldset">
                     <RadioGroup
                       value={selectedPaymentMethod}
-                      onChange={(e) => setSelectedPaymentMethod(e.target.value)}
+                      onChange={(event) => setSelectedPaymentMethod(event.target.value)}
                     >
-                      {paymentMethods && paymentMethods.filter(method => method.isActive).map((method) => (
+                      {paymentMethods && paymentMethods.filter((method) => method.isActive).map((method) => (
                         <Paper key={method.id} elevation={1} sx={{ p: 2, mb: 1, border: '1px solid #e0e0e0' }}>
                           <MuiFormControlLabel
                             value={method.id.toString()}
                             control={<Radio />}
-                            label={
+                            label={(
                               <Box sx={{ display: 'flex', alignItems: 'center' }}>
                                 <Box
                                   component="img"
@@ -261,9 +298,9 @@ const Checkout = () => {
                                     height: 40,
                                     mr: 2,
                                     borderRadius: 1,
-                                    border: '1px solid #e0e0e0'
+                                    border: '1px solid #e0e0e0',
                                   }}
-                                  onError={(e) => { e.target.style.display = 'none'; }}
+                                  onError={(event) => { event.target.style.display = 'none'; }}
                                 />
                                 <Box>
                                   <Typography variant="body1" sx={{ fontWeight: 500 }}>
@@ -272,20 +309,46 @@ const Checkout = () => {
                                   <Typography variant="body2" color="textSecondary">
                                     {method.description}
                                   </Typography>
-                                  {method.isSandbox && (
-                                    <Typography variant="caption" sx={{ color: '#ff9800', fontWeight: 500 }}>
-                                      Modo Sandbox
-                                    </Typography>
-                                  )}
                                 </Box>
                               </Box>
-                            }
+                            )}
                           />
                         </Paper>
                       ))}
                     </RadioGroup>
                   </FormControl>
                 </Box>
+
+                <Divider sx={{ my: 3 }} />
+
+                <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
+                  Cupon de descuento
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}>
+                  <TextField
+                    fullWidth
+                    label="Codigo de cupon"
+                    value={couponCode}
+                    onChange={(event) => {
+                      setCouponCode(event.target.value.toUpperCase());
+                      setCouponValidation(null);
+                      setCouponError('');
+                    }}
+                  />
+                  <Button variant="outlined" onClick={handleValidateCoupon} disabled={validatingCoupon}>
+                    {validatingCoupon ? 'Validando...' : 'Aplicar'}
+                  </Button>
+                </Box>
+                {couponError && (
+                  <Typography variant="body2" sx={{ color: '#d32f2f', mb: 2 }}>
+                    {couponError}
+                  </Typography>
+                )}
+                {couponValidation?.valid && (
+                  <Typography variant="body2" sx={{ color: '#2e7d32', mb: 2 }}>
+                    Cupon aplicado. Descuento: {formatPrice(couponValidation.discountAmount)}
+                  </Typography>
+                )}
 
                 <Button
                   type="submit"
@@ -297,7 +360,7 @@ const Checkout = () => {
                     '&:hover': { bgcolor: '#007a3d' },
                     py: 1.5,
                     fontSize: '1.1rem',
-                    fontWeight: 'bold'
+                    fontWeight: 'bold',
                   }}
                 >
                   Continuar
@@ -306,16 +369,14 @@ const Checkout = () => {
             </Paper>
           </div>
 
-          {/* Order Summary - Right Side */}
           <div className="col-lg-5">
             <Paper elevation={2} sx={{ p: 3, borderRadius: 2 }}>
               <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
                 Resumen del pedido
               </Typography>
 
-              {/* Products List */}
               <Box sx={{ mb: 3 }}>
-                {items && items.filter(item => item.enable).map((item) => {
+                {items && items.filter((item) => item.enable).map((item) => {
                   const product = item.product;
                   const variation = item.productVariation;
                   const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
@@ -332,7 +393,7 @@ const Checkout = () => {
                           objectFit: 'cover',
                           borderRadius: 1,
                           mr: 2,
-                          border: '1px solid #e0e0e0'
+                          border: '1px solid #e0e0e0',
                         }}
                       />
                       <Box sx={{ flex: 1 }}>
@@ -352,27 +413,29 @@ const Checkout = () => {
                         <Typography variant="body1" sx={{ fontWeight: 500 }}>
                           {formatPrice(price * item.quantity)}
                         </Typography>
-                        {item.discountEnable && item.discountedPrice && item.discountedPrice > 0 && (
-                          <Typography variant="body2" color="textSecondary" sx={{ textDecoration: 'line-through' }}>
-                            {formatPrice(item.price * item.quantity)}
-                          </Typography>
-                        )}
                       </Box>
                     </Box>
                   );
                 })}
               </Box>
 
-              {/* Order Summary */}
               <Box sx={{ borderTop: '2px solid #f0f0f0', pt: 2 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                   <Typography variant="body1">Subtotal</Typography>
-                  <Typography variant="body1">{formatPrice(calculateTotal())}</Typography>
+                  <Typography variant="body1">{formatPrice(calculateSubtotal())}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                  <Typography variant="body1">Envío</Typography>
+                  <Typography variant="body1">Envio</Typography>
                   <Typography variant="body1" color="success.main">Gratis</Typography>
                 </Box>
+                {couponValidation?.discountAmount > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="body1">Descuento</Typography>
+                    <Typography variant="body1" color="success.main">
+                      -{formatPrice(couponValidation.discountAmount)}
+                    </Typography>
+                  </Box>
+                )}
                 <Divider sx={{ my: 2 }} />
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Typography variant="h6" sx={{ fontWeight: 'bold' }}>Total</Typography>

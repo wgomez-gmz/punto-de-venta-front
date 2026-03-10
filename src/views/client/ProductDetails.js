@@ -1,19 +1,29 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useDispatch, useSelector } from 'react-redux';
-import { Dialog, DialogTitle, DialogContent, IconButton, Drawer, Box, Typography, Button } from '@mui/material';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { Box, Button, Dialog, DialogContent, DialogTitle, Drawer, IconButton, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import api from '../../services/api';
-import { getProducts } from '../../services/apiFunctions';
-import { addToCart } from '../../actions/cartActions';
+import {
+  addProductFavorite,
+  createProductQuestion,
+  getMyFavorites,
+  getProductQuestions,
+  getProductReviews,
+  getRelatedProducts,
+  registerProductView,
+  removeProductFavorite,
+  upsertProductReview,
+} from '../../services/apiFunctions';
 import { API_BASE_URL } from '../../constants';
 import defaultImage from '../../assets/image-product-default.webp';
 
+const RECENT_PRODUCTS_STORAGE_KEY = 'recentlyViewedProducts';
+
 const ProductDetails = () => {
   const { id } = useParams();
-  const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { token } = useSelector(state => state.user);
+  const { token } = useSelector((state) => state.user);
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -24,60 +34,15 @@ const ProductDetails = () => {
   const [selectedVariations, setSelectedVariations] = useState({});
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reviews, setReviews] = useState([]);
+  const [reviewSummary, setReviewSummary] = useState({ rating: 0, reviewCount: 0 });
+  const [questions, setQuestions] = useState([]);
+  const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', comment: '' });
+  const [questionText, setQuestionText] = useState('');
+  const [isFavorite, setIsFavorite] = useState(false);
 
-  const handleAddToCart = async () => {
-    if (product) {
-      // If there are variations, ensure one is selected
-      if (variationAttributes.length > 0 && !currentVariation) {
-        alert('Por favor selecciona todas las variaciones antes de agregar al carrito');
-        return;
-      }
+  const variationAttributes = product?.attributes?.filter((attr) => attr.usedInVariations) || [];
 
-      if (token) {
-        // User is logged in, add to server cart
-        try {
-          const cartItemData = {
-            productId: parseInt(id),
-            productVariationId: currentVariation ? currentVariation.id : 0
-          };
-          await api.post('/cart-items/add', cartItemData, token);
-          setDrawerOpen(true);
-        } catch (error) {
-          console.error('Error adding to cart:', error);
-          alert('Error al agregar el producto al carrito');
-        }
-      } else {
-        // User not logged in, redirect to login
-        navigate('/login-client');
-      }
-    }
-  };
-
-  const handleImageClick = () => {
-    setShowZoomModal(true);
-  };
-
-  const handleOverflowClick = () => {
-    setCurrentImage(4);
-    setShowZoomModal(true);
-  };
-
-  const handleCloseModal = () => {
-    setShowZoomModal(false);
-  };
-
-  const handlePrevImage = () => {
-    setCurrentImage((prev) => (prev === 0 ? images.length - 1 : prev - 1));
-  };
-
-  const handleNextImage = () => {
-    setCurrentImage((prev) => (prev === images.length - 1 ? 0 : prev + 1));
-  };
-
-  // Get variation attributes that are used in variations
-  const variationAttributes = product?.attributes?.filter(attr => attr.usedInVariations) || [];
-
-  // Get current variation based on selected options
   const getCurrentVariation = () => {
     if (!product?.variations || variationAttributes.length === 0) return null;
 
@@ -85,106 +50,168 @@ const ProductDetails = () => {
     if (selectedKeys.length !== variationAttributes.length) return null;
 
     const combination = variationAttributes
-      .map(attr => `${attr.name}: ${selectedVariations[attr.name]}`)
+      .map((attr) => `${attr.name}: ${selectedVariations[attr.name]}`)
       .join(' + ');
 
-    return product.variations.find(variation => variation.combination === combination) || null;
+    return product.variations.find((variation) => variation.combination === combination) || null;
   };
 
   const currentVariation = getCurrentVariation();
-
-  // Get display price and stock
   const displayPrice = currentVariation?.price || product?.price || 0;
   const displayStock = currentVariation?.stock || product?.stock || 0;
   const displayDiscountedPrice = currentVariation?.discountedPrice || product?.discountedPrice;
-
-  const handleVariationChange = (attributeName, value) => {
-    setSelectedVariations(prev => ({
-      ...prev,
-      [attributeName]: value
-    }));
-  };
+  const images = product?.attachments?.length
+    ? product.attachments.map((attachmentId) => attachmentId === 0 ? defaultImage : `${API_BASE_URL}/attachments/${attachmentId}/image`)
+    : [defaultImage];
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
 
   useEffect(() => {
-    const fetchProduct = async () => {
+    const fetchData = async () => {
       try {
         setLoading(true);
-        const data = await api.get(`/products/${id}`, token);
-        setProduct(data);
-      } catch (err) {
-        setError(err.message);
+        const productData = await api.get(`/products/${id}`, token);
+        setProduct(productData);
+
+        const [reviewsResponse, questionsResponse, relatedResponse] = await Promise.all([
+          getProductReviews(id, token),
+          getProductQuestions(id, token),
+          getRelatedProducts(id, 4, token),
+        ]);
+
+        setReviews(reviewsResponse.data || []);
+        setReviewSummary(reviewsResponse.summary || { rating: 0, reviewCount: 0 });
+        setQuestions(questionsResponse || []);
+        setRelatedProducts(relatedResponse || []);
+
+        if (token) {
+          await registerProductView(id, token);
+          const favorites = await getMyFavorites(token);
+          setIsFavorite((favorites || []).some((favorite) => Number(favorite.id) === Number(id)));
+        } else {
+          const recentIds = JSON.parse(localStorage.getItem(RECENT_PRODUCTS_STORAGE_KEY) || '[]')
+            .filter((itemId) => Number(itemId) !== Number(id));
+          recentIds.unshift(Number(id));
+          localStorage.setItem(RECENT_PRODUCTS_STORAGE_KEY, JSON.stringify(recentIds.slice(0, 10)));
+        }
+      } catch (fetchError) {
+        setError(fetchError.message);
       } finally {
         setLoading(false);
       }
     };
 
-    if (id) {
-      fetchProduct();
-    }
-  }, [id]);
+    fetchData();
+  }, [id, token]);
 
-  useEffect(() => {
-    if (product && product.categories && product.categories.length > 0) {
-      const fetchRelatedProducts = async () => {
-        try {
-          const data = await getProducts(token, { limit: 10 });
-          /*const filtered = data
-            .filter(p => p.id !== parseInt(id) && p.categories && p.categories.some(cat => product.categories.some(pc => pc.id === cat.id)))
-            .slice(0, 4);*/
-            const filtered = data.slice(0, 4);
-          setRelatedProducts(filtered);
-        } catch (err) {
-          console.error('Error fetching related products:', err);
-        }
-      };
-      fetchRelatedProducts();
+  const renderStars = (rating) => Array.from({ length: 5 }, (_, index) => (
+    <span key={index} className={`me-1 ${index < Math.round(rating) ? 'text-warning' : 'text-muted'}`}>
+      ★
+    </span>
+  ));
+
+  const handleVariationChange = (attributeName, value) => {
+    setSelectedVariations((previous) => ({
+      ...previous,
+      [attributeName]: value,
+    }));
+  };
+
+  const handleAddToCart = async () => {
+    if (!product) return;
+
+    if (variationAttributes.length > 0 && !currentVariation) {
+      alert('Por favor selecciona todas las variaciones antes de agregar al carrito');
+      return;
     }
-  }, [product, id]);
+
+    if (!token) {
+      navigate('/login-client');
+      return;
+    }
+
+    try {
+      await api.post('/cart-items/add', {
+        productId: Number(id),
+        productVariationId: currentVariation ? currentVariation.id : 0,
+      }, token);
+      setDrawerOpen(true);
+    } catch (cartError) {
+      console.error('Error adding to cart:', cartError);
+      alert('Error al agregar el producto al carrito');
+    }
+  };
+
+  const handleFavoriteToggle = async () => {
+    if (!token) {
+      navigate('/login-client');
+      return;
+    }
+
+    try {
+      if (isFavorite) {
+        await removeProductFavorite(id, token);
+        setIsFavorite(false);
+      } else {
+        await addProductFavorite(id, token);
+        setIsFavorite(true);
+      }
+    } catch (favoriteError) {
+      console.error('Error updating favorite:', favoriteError);
+    }
+  };
+
+  const handleReviewSubmit = async (event) => {
+    event.preventDefault();
+    if (!token) {
+      navigate('/login-client');
+      return;
+    }
+
+    try {
+      await upsertProductReview(id, reviewForm, token);
+      const reviewsResponse = await getProductReviews(id, token);
+      setReviews(reviewsResponse.data || []);
+      setReviewSummary(reviewsResponse.summary || { rating: 0, reviewCount: 0 });
+      setReviewForm({ rating: 5, title: '', comment: '' });
+    } catch (reviewError) {
+      console.error('Error creating review:', reviewError);
+      alert(reviewError.message || 'No fue posible guardar la reseña.');
+    }
+  };
+
+  const handleQuestionSubmit = async () => {
+    if (!questionText.trim()) return;
+    if (!token) {
+      navigate('/login-client');
+      return;
+    }
+
+    try {
+      await createProductQuestion(id, { question: questionText }, token);
+      const questionsResponse = await getProductQuestions(id, token);
+      setQuestions(questionsResponse || []);
+      setQuestionText('');
+    } catch (questionError) {
+      console.error('Error creating question:', questionError);
+      alert(questionError.message || 'No fue posible enviar la pregunta.');
+    }
+  };
 
   if (loading) {
+    return <div className="container text-center py-5">Cargando producto...</div>;
+  }
+
+  if (error || !product) {
     return (
-      <div className="container d-flex justify-content-center align-items-center min-vh-100">
-        <div className="text-center">
-          <div className="spinner-border text-primary" role="status">
-            <span className="visually-hidden">Cargando...</span>
-          </div>
-          <p className="mt-2">Cargando producto...</p>
-        </div>
+      <div className="container text-center py-5">
+        <h2 className="text-danger">Error al cargar el producto</h2>
+        <p className="text-muted">{error || 'Producto no encontrado'}</p>
       </div>
     );
   }
-
-  if (error) {
-    return (
-      <div className="container d-flex justify-content-center align-items-center min-vh-100">
-        <div className="text-center">
-          <h2 className="text-danger">Error al cargar el producto</h2>
-          <p className="text-muted">{error}</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!product) {
-    return (
-      <div className="container d-flex justify-content-center align-items-center min-vh-100">
-        <div className="text-center">
-          <h2 className="text-muted">Producto no encontrado</h2>
-        </div>
-      </div>
-    );
-  }
-
-  // Handle images from attachments
-  const images = product.attachments && product.attachments.length > 0
-    ? product.attachments.map(attachmentId =>
-        attachmentId === 0 ? defaultImage : `${API_BASE_URL}/attachments/${attachmentId}/image`
-      )
-    : [defaultImage];
 
   return (
     <div className="bg-light min-vh-100 py-5">
@@ -192,7 +219,6 @@ const ProductDetails = () => {
         <div className="card border-0 shadow-lg">
           <div className="card-body">
             <div className="row">
-              {/* Image Gallery */}
               <div className="col-md-6">
                 <div className="p-3">
                   <img
@@ -200,110 +226,84 @@ const ProductDetails = () => {
                     className="img-fluid rounded"
                     style={{ height: '400px', width: '100%', objectFit: 'cover', cursor: 'pointer' }}
                     alt={product.name}
-                    onClick={handleImageClick}
+                    onClick={() => setShowZoomModal(true)}
                   />
                   {images.length > 1 && (
                     <div className="d-flex justify-content-center mt-3">
-                      {images.slice(0, 5).map((img, index) => (
-                        <div key={index} className="position-relative me-2">
-                          <img
-                            src={img}
-                            className={`img-thumbnail ${index === currentImage ? 'border-primary border-3' : ''}`}
-                            style={{ width: '60px', height: '60px', cursor: 'pointer' }}
-                            onClick={() => setCurrentImage(index)}
-                            alt={`Thumbnail ${index + 1}`}
-                          />
-                          {index === 4 && images.length > 5 && (
-                            <div
-                              className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 text-white fw-bold"
-                              style={{ borderRadius: '0.25rem', cursor: 'pointer' }}
-                              onClick={handleOverflowClick}
-                            >
-                              +{images.length - 5}
-                            </div>
-                          )}
-                        </div>
+                      {images.map((img, index) => (
+                        <img
+                          key={index}
+                          src={img}
+                          className={`img-thumbnail me-2 ${index === currentImage ? 'border-primary border-3' : ''}`}
+                          style={{ width: '60px', height: '60px', cursor: 'pointer' }}
+                          onClick={() => setCurrentImage(index)}
+                          alt={`Thumbnail ${index + 1}`}
+                        />
                       ))}
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Product Info */}
               <div className="col-md-6">
                 <div className="d-flex flex-column h-100">
-                  <div className="mb-4">
-                    <h1 className="h2 fw-bold mb-3" style={{ fontSize: 'clamp(1.2rem, 4vw, 1.375rem)' }}>{product.name}</h1>
-  
-                    {/* Product Rating */}
-                    <div className="mb-3">
-                      <div className="d-flex align-items-center">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <span
-                            key={star}
-                            className={`me-1 ${star <= (product?.rating || 4.5) ? 'text-warning' : 'text-muted'}`}
-                            style={{ fontSize: '1.2rem' }}
-                          >
-                            ★
-                          </span>
-                        ))}
-                        <small className="text-muted ms-2">
-                          ({product?.reviewCount || 0} valoraciones)
-                        </small>
-                      </div>
-                    </div>
-  
-                    {product.shortDescription && (
-                      <div className="mb-4" dangerouslySetInnerHTML={{ __html: product.shortDescription }} />
-                    )}
-                  </div>
-
-                  <div className="mt-auto">
-                    {/* Variations Selector */}
-                    {variationAttributes.length > 0 && (
-                      <div className="mb-4">
-                        {variationAttributes.map(attribute => (
-                          <div key={attribute.id} className="mb-3">
-                            <label className="form-label fw-bold">{attribute.name}:</label>
-                            <div className="d-flex flex-wrap gap-2">
-                              {attribute.value.split(',').map(option => (
-                                <button
-                                  key={option.trim()}
-                                  type="button"
-                                  className={`btn btn-outline-secondary btn-sm ${
-                                    selectedVariations[attribute.name] === option.trim() ? 'active' : ''
-                                  }`}
-                                  onClick={() => handleVariationChange(attribute.name, option.trim())}
-                                >
-                                  {option.trim()}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="row align-items-center mb-4">
-                      <div className="col">
-                        <div className="d-flex align-items-baseline">
-                          <span className="display-4 text-primary fw-bold me-2">${displayPrice}</span>
-                          {displayDiscountedPrice && displayDiscountedPrice > 0 && (
-                            <span className="text-muted text-decoration-line-through">${displayDiscountedPrice}</span>
-                          )}
-                        </div>
-                        <small className="text-muted">Stock disponible: {displayStock} unidades</small>
-                      </div>
-                    </div>
-
-                    <button
-                      className="btn btn-primary btn-lg w-100 mb-3"
-                      onClick={handleAddToCart}
-                      disabled={variationAttributes.length > 0 && !currentVariation}
-                    >
-                      Agregar al Carrito
+                  <div className="d-flex justify-content-between align-items-start mb-3">
+                    <h1 className="h2 fw-bold mb-0">{product.name}</h1>
+                    <button type="button" className={`btn ${isFavorite ? 'btn-danger' : 'btn-outline-danger'}`} onClick={handleFavoriteToggle}>
+                      {isFavorite ? 'Quitar favorito' : 'Agregar a favoritos'}
                     </button>
                   </div>
+
+                  <div className="mb-3">
+                    {renderStars(reviewSummary.rating)}
+                    <small className="text-muted ms-2">({reviewSummary.reviewCount} valoraciones)</small>
+                  </div>
+
+                  {product.shortDescription && (
+                    <div className="mb-4" dangerouslySetInnerHTML={{ __html: product.shortDescription }} />
+                  )}
+
+                  {variationAttributes.length > 0 && (
+                    <div className="mb-4">
+                      {variationAttributes.map((attribute) => (
+                        <div key={attribute.id} className="mb-3">
+                          <label className="form-label fw-bold">{attribute.name}:</label>
+                          <div className="d-flex flex-wrap gap-2">
+                            {attribute.value.split(',').map((option) => (
+                              <button
+                                key={option.trim()}
+                                type="button"
+                                className={`btn btn-outline-secondary btn-sm ${selectedVariations[attribute.name] === option.trim() ? 'active' : ''}`}
+                                onClick={() => handleVariationChange(attribute.name, option.trim())}
+                              >
+                                {option.trim()}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="row align-items-center mb-4">
+                    <div className="col">
+                      <div className="d-flex align-items-baseline">
+                        <span className="display-4 text-primary fw-bold me-2">${displayPrice}</span>
+                        {displayDiscountedPrice && displayDiscountedPrice > 0 && (
+                          <span className="text-muted text-decoration-line-through">${displayDiscountedPrice}</span>
+                        )}
+                      </div>
+                      <small className="text-muted">Stock disponible: {displayStock} unidades</small>
+                    </div>
+                  </div>
+
+                  <button
+                    className="btn btn-primary btn-lg w-100 mb-3"
+                    onClick={handleAddToCart}
+                    disabled={variationAttributes.length > 0 && !currentVariation}
+                  >
+                    Agregar al carrito
+                  </button>
                 </div>
               </div>
             </div>
@@ -312,58 +312,56 @@ const ProductDetails = () => {
               <div className="row mt-4">
                 <div className="col-12">
                   <hr />
-                  <h4 className="mb-3">Descripción Completa</h4>
+                  <h4 className="mb-3">Descripcion completa</h4>
                   <div dangerouslySetInnerHTML={{ __html: product.completeDescription }} />
                 </div>
               </div>
             )}
 
-            {/* Preguntas y Respuestas Section */}
             <div className="row mt-4">
               <div className="col-12">
                 <hr />
-                <h4 className="mb-3">Preguntas y respuestas</h4>
-
-                {/* Ask a question input */}
-                <div className="mb-3">
-                  <div className="input-group">
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="Escribe tu pregunta sobre este producto..."
-                    />
-                    <button className="btn btn-primary" type="button">
-                      Preguntar
-                    </button>
-                  </div>
-                </div>
-
-                {/* Link to view all questions */}
-                <div className="mb-3">
-                  <button
-                    className="btn btn-link p-0 text-decoration-none"
-                    onClick={() => setShowQAModal(true)}
-                  >
-                    Ver todas las preguntas
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h4 className="mb-0">Preguntas y respuestas</h4>
+                  <button className="btn btn-link p-0 text-decoration-none" onClick={() => setShowQAModal(true)}>
+                    Ver todas
                   </button>
                 </div>
+                <div className="input-group mb-3">
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={questionText}
+                    onChange={(event) => setQuestionText(event.target.value)}
+                    placeholder="Escribe tu pregunta sobre este producto..."
+                  />
+                  <button className="btn btn-primary" type="button" onClick={handleQuestionSubmit}>
+                    Preguntar
+                  </button>
+                </div>
+                {questions.slice(0, 3).map((question) => (
+                  <div key={question.id} className="border rounded p-3 mb-2 bg-white">
+                    <p className="mb-1"><strong>{question.userName}</strong></p>
+                    <p className="mb-2">{question.question}</p>
+                    <p className="mb-0 text-muted">
+                      {question.answer || 'Pendiente de respuesta'}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* Productos Relacionados Section */}
             {relatedProducts.length > 0 && (
               <div className="row mt-4">
                 <div className="col-12">
                   <hr />
-                  <h4 className="mb-3">Productos Relacionados</h4>
+                  <h4 className="mb-3">Productos relacionados</h4>
                   <div className="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4">
-                    {relatedProducts.map(relatedProduct => (
+                    {relatedProducts.map((relatedProduct) => (
                       <div key={relatedProduct.id} className="col">
                         <div className="card h-100 shadow-sm border-0">
                           <img
-                            src={relatedProduct.attachmentId && relatedProduct.attachmentId !== 0
-                              ? `${API_BASE_URL}/attachments/${relatedProduct.attachmentId}/image`
-                              : defaultImage}
+                            src={relatedProduct.attachmentId && relatedProduct.attachmentId !== 0 ? `${API_BASE_URL}/attachments/${relatedProduct.attachmentId}/image` : defaultImage}
                             className="card-img-top"
                             alt={relatedProduct.name}
                             style={{ height: '150px', objectFit: 'cover' }}
@@ -371,20 +369,14 @@ const ProductDetails = () => {
                           <div className="card-body d-flex flex-column">
                             <h6 className="card-title">{relatedProduct.name}</h6>
                             <div className="mb-2">
-                              {[1, 2, 3, 4, 5].map((star) => (
-                                <span key={star} className={`me-1 ${star <= (relatedProduct?.rating || 4.5) ? 'text-warning' : 'text-muted'}`} style={{ fontSize: '0.8rem' }}>
-                                  ★
-                                </span>
-                              ))}
-                              <small className="text-muted ms-2">({relatedProduct?.reviewCount || 0})</small>
+                              {renderStars(relatedProduct.rating)}
+                              <small className="text-muted ms-2">({relatedProduct.reviewCount || 0})</small>
                             </div>
-                            <div className="mt-auto">
-                              <div className="d-flex justify-content-between align-items-center">
-                                <span className="h6 text-primary mb-0">${relatedProduct.price}</span>
-                                <Link to={`/client/products/${relatedProduct.id}`} className="btn btn-sm btn-primary">
-                                  Ver
-                                </Link>
-                              </div>
+                            <div className="mt-auto d-flex justify-content-between align-items-center">
+                              <span className="h6 text-primary mb-0">${relatedProduct.price}</span>
+                              <Link to={`/client/products/${relatedProduct.id}`} className="btn btn-sm btn-primary">
+                                Ver
+                              </Link>
                             </div>
                           </div>
                         </div>
@@ -395,442 +387,132 @@ const ProductDetails = () => {
               </div>
             )}
 
-            {/* Opiniones de Clientes Section */}
             <div className="row mt-4">
               <div className="col-12">
                 <hr />
-                <h4 className="mb-4">Opiniones de clientes</h4>
-                <div className="row">
-                  {/* Left side - Overall rating and breakdown */}
-                  <div className="col-md-4">
-                    <div className="text-center mb-4">
-                      <div className="display-4 fw-bold mb-2">{product?.rating || 4.5}</div>
-                      <div className="mb-2">
-                        {[1, 2, 3, 4, 5].map(star => (
-                          <span key={star} className={`me-1 ${star <= (product?.rating || 4.5) ? 'text-warning' : 'text-muted'}`} style={{ fontSize: '1.5rem' }}>
-                            ★
-                          </span>
-                        ))}
-                      </div>
-                      <small className="text-muted">278 calificaciones globales</small>
-                    </div>
-
-                    {/* Rating breakdown bars */}
-                    <div className="mb-4">
-                      {[5, 4, 3, 2, 1].map(stars => (
-                        <div key={stars} className="d-flex align-items-center mb-2">
-                          <span className="me-2" style={{ minWidth: '20px' }}>{stars}★</span>
-                          <div className="progress flex-grow-1" style={{ height: '8px' }}>
-                            <div
-                              className="progress-bar bg-warning"
-                              style={{
-                                width: `${stars === 5 ? 65 : stars === 4 ? 20 : stars === 3 ? 8 : stars === 2 ? 4 : 3}%`
-                              }}
-                            ></div>
-                          </div>
-                          <span className="ms-2 small text-muted" style={{ minWidth: '30px' }}>
-                            {stars === 5 ? 180 : stars === 4 ? 55 : stars === 3 ? 22 : stars === 2 ? 11 : 10}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Right side - Individual reviews */}
-                  <div className="col-md-8">
-                    {/* Mock reviews data - in production this would come from API */}
-                    {[
-                      {
-                        id: 1,
-                        rating: 5,
-                        date: '2025-01-15',
-                        text: 'Excelente producto, llegó en perfectas condiciones y funciona de maravilla. Muy recomendado.',
-                        images: [defaultImage, defaultImage]
-                      },
-                      {
-                        id: 2,
-                        rating: 4,
-                        date: '2025-01-10',
-                        text: 'Buen producto, cumple con lo esperado. El envío fue rápido.',
-                        images: []
-                      },
-                      {
-                        id: 3,
-                        rating: 5,
-                        date: '2025-01-08',
-                        text: 'Increíble calidad y rendimiento. Superó mis expectativas.',
-                        images: [defaultImage]
-                      },
-                      {
-                        id: 4,
-                        rating: 3,
-                        date: '2025-01-05',
-                        text: 'Producto decente, pero esperaba un poco más por el precio.',
-                        images: []
-                      },
-                      {
-                        id: 5,
-                        rating: 4,
-                        date: '2025-01-03',
-                        text: 'Muy buen producto, fácil de usar y duradero.',
-                        images: []
-                      }
-                    ].map(review => (
-                      <div key={review.id} className="border-bottom pb-3 mb-3">
-                        <div className="d-flex align-items-center mb-2">
-                          {[1, 2, 3, 4, 5].map(star => (
-                            <span key={star} className={`me-1 ${star <= review.rating ? 'text-warning' : 'text-muted'}`}>
-                              ★
-                            </span>
-                          ))}
-                          <small className="text-muted ms-2">{review.date}</small>
-                        </div>
-                        <p className="mb-2 small">{review.text}</p>
-                        {review.images.length > 0 && (
-                          <div className="d-flex gap-2">
-                            {review.images.slice(0, 3).map((img, idx) => (
-                              <img
-                                key={idx}
-                                src={img}
-                                alt={`Review ${idx + 1}`}
-                                className="img-thumbnail"
-                                style={{ width: '40px', height: '40px', objectFit: 'cover' }}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-
-                    <div className="text-center">
-                      <button
-                        className="btn btn-link p-0 text-decoration-none"
-                        onClick={() => setShowReviewsModal(true)}
-                      >
-                        Mostrar todas las opiniones
-                      </button>
-                    </div>
-                  </div>
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h4 className="mb-0">Opiniones de clientes</h4>
+                  <button className="btn btn-link p-0 text-decoration-none" onClick={() => setShowReviewsModal(true)}>
+                    Ver todas
+                  </button>
                 </div>
+                <form className="card card-body mb-4" onSubmit={handleReviewSubmit}>
+                  <div className="row g-3">
+                    <div className="col-md-2">
+                      <label className="form-label">Calificacion</label>
+                      <select
+                        className="form-select"
+                        value={reviewForm.rating}
+                        onChange={(event) => setReviewForm((current) => ({ ...current, rating: Number(event.target.value) }))}
+                      >
+                        {[5, 4, 3, 2, 1].map((rating) => (
+                          <option key={rating} value={rating}>{rating}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-10">
+                      <label className="form-label">Titulo</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={reviewForm.title}
+                        onChange={(event) => setReviewForm((current) => ({ ...current, title: event.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <label className="form-label">Comentario</label>
+                    <textarea
+                      className="form-control"
+                      rows="3"
+                      value={reviewForm.comment}
+                      onChange={(event) => setReviewForm((current) => ({ ...current, comment: event.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="mt-3">
+                    <button type="submit" className="btn btn-outline-primary">Publicar reseña</button>
+                  </div>
+                </form>
+                {reviews.slice(0, 3).map((review) => (
+                  <div key={review.id} className="border-bottom pb-3 mb-3">
+                    <div className="d-flex align-items-center mb-2">
+                      {renderStars(review.rating)}
+                      <small className="text-muted ms-2">{review.userName}</small>
+                      {review.verifiedPurchase && (
+                        <span className="badge bg-success ms-2">Compra verificada</span>
+                      )}
+                    </div>
+                    {review.title && <h6 className="mb-1">{review.title}</h6>}
+                    <p className="mb-0">{review.comment}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
-
       </div>
 
-
-      {/* Zoom Modal */}
-      <Dialog
-        open={showZoomModal}
-        onClose={handleCloseModal}
-        fullScreen
-        maxWidth="lg"
-      >
+      <Dialog open={showZoomModal} onClose={() => setShowZoomModal(false)} fullScreen maxWidth="lg">
         <DialogTitle>
           {product.name}
           <IconButton
             aria-label="close"
-            onClick={handleCloseModal}
-            sx={{
-              position: 'absolute',
-              right: 8,
-              top: 8,
-              color: (theme) => theme.palette.grey[500],
-            }}
+            onClick={() => setShowZoomModal(false)}
+            sx={{ position: 'absolute', right: 8, top: 8, color: (theme) => theme.palette.grey[500] }}
           >
             <CloseIcon />
           </IconButton>
         </DialogTitle>
-        <DialogContent
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            position: 'relative',
-            minHeight: '80vh',
-          }}
-        >
-          {images.length > 1 && (
-            <>
-              <IconButton
-                onClick={handlePrevImage}
-                sx={{
-                  position: 'absolute',
-                  left: 16,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                  color: 'white',
-                  '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' },
-                }}
-              >
-                ‹
-              </IconButton>
-              <IconButton
-                onClick={handleNextImage}
-                sx={{
-                  position: 'absolute',
-                  right: 16,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                  color: 'white',
-                  '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.7)' },
-                }}
-              >
-                ›
-              </IconButton>
-            </>
-          )}
-          <img
-            src={images[currentImage]}
-            alt={product.name}
-            style={{
-              maxHeight: '80vh',
-              maxWidth: '80vw',
-              objectFit: 'contain',
-            }}
-          />
-          {images.length > 1 && (
-            <div style={{
-              position: 'absolute',
-              bottom: 16,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              backgroundColor: 'rgba(0, 0, 0, 0.7)',
-              color: 'white',
-              padding: '8px 16px',
-              borderRadius: '20px',
-              fontSize: '1.1rem',
-              fontWeight: 'bold',
-            }}>
-              {currentImage + 1} / {images.length}
-            </div>
-          )}
+        <DialogContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '80vh' }}>
+          <img src={images[currentImage]} alt={product.name} style={{ maxHeight: '80vh', maxWidth: '80vw', objectFit: 'contain' }} />
         </DialogContent>
       </Dialog>
-      {showZoomModal && <div className="modal-backdrop fade show" onClick={handleCloseModal}></div>}
 
-      {/* Q&A Modal */}
-      <div className={`modal fade ${showQAModal ? 'show' : ''}`} style={{ display: showQAModal ? 'block' : 'none' }} tabIndex="-1">
-        <div className="modal-dialog modal-lg modal-dialog-centered">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title">Preguntas y respuestas sobre {product?.name}</h5>
-              <button type="button" className="btn-close" onClick={() => setShowQAModal(false)}></button>
+      <Dialog open={showQAModal} onClose={() => setShowQAModal(false)} maxWidth="lg" fullWidth>
+        <DialogTitle>Preguntas y respuestas sobre {product.name}</DialogTitle>
+        <DialogContent>
+          {questions.length === 0 && <p className="text-muted">Aun no hay preguntas para este producto.</p>}
+          {questions.map((question) => (
+            <div key={question.id} className="border-bottom py-3">
+              <p className="mb-1"><strong>{question.userName}</strong></p>
+              <p className="mb-2">{question.question}</p>
+              <p className="mb-0 text-muted">{question.answer || 'Pendiente de respuesta'}</p>
             </div>
-            <div className="modal-body">
-              <div className="accordion" id="qaModalAccordion">
-                {/* Sample Q&A - In production, this would come from API */}
-                <div className="accordion-item">
-                  <h2 className="accordion-header">
-                    <button className="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#modalQa1">
-                      ¿Cuál es el tiempo de entrega?
-                    </button>
-                  </h2>
-                  <div id="modalQa1" className="accordion-collapse collapse show" data-bs-parent="#qaModalAccordion">
-                    <div className="accordion-body">
-                      El tiempo de entrega es de 3-5 días hábiles para entregas locales y 7-10 días para entregas a nivel nacional.
-                    </div>
-                  </div>
-                </div>
+          ))}
+        </DialogContent>
+      </Dialog>
 
-                <div className="accordion-item">
-                  <h2 className="accordion-header">
-                    <button className="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#modalQa2">
-                      ¿Aceptan devoluciones?
-                    </button>
-                  </h2>
-                  <div id="modalQa2" className="accordion-collapse collapse" data-bs-parent="#qaModalAccordion">
-                    <div className="accordion-body">
-                      Sí, aceptamos devoluciones dentro de los 30 días posteriores a la compra, siempre y cuando el producto esté en su estado original.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="accordion-item">
-                  <h2 className="accordion-header">
-                    <button className="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#modalQa3">
-                      ¿Ofrecen garantía?
-                    </button>
-                  </h2>
-                  <div id="modalQa3" className="accordion-collapse collapse" data-bs-parent="#qaModalAccordion">
-                    <div className="accordion-body">
-                      Sí, todos nuestros productos incluyen garantía de 1 año contra defectos de fabricación.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="accordion-item">
-                  <h2 className="accordion-header">
-                    <button className="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#modalQa4">
-                      ¿Cuál es la política de cambios?
-                    </button>
-                  </h2>
-                  <div id="modalQa4" className="accordion-collapse collapse" data-bs-parent="#qaModalAccordion">
-                    <div className="accordion-body">
-                      Los cambios se pueden realizar dentro de los primeros 15 días con recibo de compra y producto en perfectas condiciones.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="accordion-item">
-                  <h2 className="accordion-header">
-                    <button className="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#modalQa5">
-                      ¿Envían a todo el país?
-                    </button>
-                  </h2>
-                  <div id="modalQa5" className="accordion-collapse collapse" data-bs-parent="#qaModalAccordion">
-                    <div className="accordion-body">
-                      Sí, realizamos envíos a todo el territorio nacional con diferentes opciones de entrega según la ubicación.
-                    </div>
-                  </div>
-                </div>
+      <Dialog open={showReviewsModal} onClose={() => setShowReviewsModal(false)} maxWidth="lg" fullWidth>
+        <DialogTitle>Opiniones de clientes - {product.name}</DialogTitle>
+        <DialogContent>
+          {reviews.length === 0 && <p className="text-muted">Aun no hay reseñas para este producto.</p>}
+          {reviews.map((review) => (
+            <div key={review.id} className="border-bottom py-3">
+              <div className="d-flex align-items-center mb-2">
+                {renderStars(review.rating)}
+                <small className="text-muted ms-2">{review.userName}</small>
+                {review.verifiedPurchase && <span className="badge bg-success ms-2">Compra verificada</span>}
               </div>
+              {review.title && <h6 className="mb-1">{review.title}</h6>}
+              <p className="mb-0">{review.comment}</p>
             </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={() => setShowQAModal(false)}>
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      {showQAModal && <div className="modal-backdrop fade show" onClick={() => setShowQAModal(false)}></div>}
+          ))}
+        </DialogContent>
+      </Dialog>
 
-      {/* Reviews Modal */}
-      <div className={`modal fade ${showReviewsModal ? 'show' : ''}`} style={{ display: showReviewsModal ? 'block' : 'none', marginTop: '50px' }} tabIndex="-1">
-        <div className="modal-dialog modal-lg modal-dialog-centered">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title">Opiniones de clientes - {product?.name}</h5>
-              <button type="button" className="btn-close" onClick={() => setShowReviewsModal(false)}></button>
-            </div>
-            <div className="modal-body">
-              {/* Mock reviews data - in production this would come from API */}
-              {[
-                {
-                  id: 1,
-                  rating: 5,
-                  date: '2025-01-15',
-                  text: 'Excelente producto, llegó en perfectas condiciones y funciona de maravilla. Muy recomendado.',
-                  images: [defaultImage, defaultImage]
-                },
-                {
-                  id: 2,
-                  rating: 4,
-                  date: '2025-01-10',
-                  text: 'Buen producto, cumple con lo esperado. El envío fue rápido.',
-                  images: []
-                },
-                {
-                  id: 3,
-                  rating: 5,
-                  date: '2025-01-08',
-                  text: 'Increíble calidad y rendimiento. Superó mis expectativas.',
-                  images: [defaultImage]
-                },
-                {
-                  id: 4,
-                  rating: 3,
-                  date: '2025-01-05',
-                  text: 'Producto decente, pero esperaba un poco más por el precio.',
-                  images: []
-                },
-                {
-                  id: 5,
-                  rating: 5,
-                  date: '2025-01-03',
-                  text: 'Perfecto para mis necesidades. Excelente relación calidad-precio.',
-                  images: [defaultImage, defaultImage, defaultImage]
-                },
-                {
-                  id: 6,
-                  rating: 4,
-                  date: '2025-01-01',
-                  text: 'Muy buen producto, fácil de usar y duradero.',
-                  images: []
-                }
-              ].map(review => (
-                <div key={review.id} className="border-bottom pb-3 mb-3">
-                  <div className="d-flex align-items-center mb-2">
-                    {[1, 2, 3, 4, 5].map(star => (
-                      <span key={star} className={`me-1 ${star <= review.rating ? 'text-warning' : 'text-muted'}`}>
-                        ★
-                      </span>
-                    ))}
-                    <small className="text-muted ms-2">{review.date}</small>
-                  </div>
-                  <p className="mb-2">{review.text}</p>
-                  {review.images.length > 0 && (
-                    <div className="d-flex gap-2">
-                      {review.images.slice(0, 3).map((img, idx) => (
-                        <img
-                          key={idx}
-                          src={img}
-                          alt={`Review ${idx + 1}`}
-                          className="img-thumbnail"
-                          style={{ width: '60px', height: '60px', objectFit: 'cover' }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={() => setShowReviewsModal(false)}>
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      {showReviewsModal && <div className="modal-backdrop fade show" onClick={() => setShowReviewsModal(false)}></div>}
-
-      {/* Cart Success Drawer */}
-      <Drawer
-        anchor="right"
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        sx={{ width: 350 }}
-      >
+      <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)} sx={{ width: 350 }}>
         <Box sx={{ width: 350, p: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-            <img
-              src={images[0]}
-              alt={product.name}
-              style={{ width: 60, height: 60, objectFit: 'cover', marginRight: 16 }}
-            />
+            <img src={images[0]} alt={product.name} style={{ width: 60, height: 60, objectFit: 'cover', marginRight: 16 }} />
             <Typography variant="h6" sx={{ color: 'success.main' }}>Agregaste a tu carrito</Typography>
           </Box>
-          <Typography variant="body1" sx={{ mb: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {product.name}
-          </Typography>
-          <Typography variant="body2" sx={{ mb: 3 }}>
-            1 unidad
-          </Typography>
+          <Typography variant="body1" sx={{ mb: 3 }}>{product.name}</Typography>
           <Box sx={{ position: 'absolute', bottom: 16, left: 16, right: 16 }}>
-            <Button
-              variant="outlined"
-              fullWidth
-              sx={{ mb: 1 }}
-              onClick={() => {
-                setDrawerOpen(false);
-                navigate('/client');
-              }}
-            >
-              Ver más productos
+            <Button variant="outlined" fullWidth sx={{ mb: 1 }} onClick={() => { setDrawerOpen(false); navigate('/client'); }}>
+              Ver mas productos
             </Button>
-            <Button
-              variant="contained"
-              fullWidth
-              onClick={() => {
-                setDrawerOpen(false);
-                navigate('/client/cart');
-              }}
-            >
+            <Button variant="contained" fullWidth onClick={() => { setDrawerOpen(false); navigate('/client/cart'); }}>
               Ir al carrito
             </Button>
           </Box>

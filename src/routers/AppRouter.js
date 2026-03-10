@@ -18,6 +18,8 @@ import PromotionCarouselCreate from '../views/admin/PromotionCarouselCreate';
 import PromotionCarouselEdit from '../views/admin/PromotionCarouselEdit';
 import PaymentMethodsAdmin from '../views/admin/PaymentMethodsAdmin';
 import ContactFormAdmin from '../views/admin/ContactFormAdmin';
+import CouponAdmin from '../views/admin/CouponAdmin';
+import ProductQuestionAdmin from '../views/admin/ProductQuestionAdmin';
 import ClientLayout from '../components/ClientLayout';
 import ProtectedRoute from '../components/ProtectedRoute';
 import ProductList from '../views/client/ProductList';
@@ -30,6 +32,7 @@ import OrderDetails from '../views/client/OrderDetails';
 import Addresses from '../views/client/Addresses';
 import Checkout from '../views/client/Checkout';
 import PurchaseSummary from '../views/client/PurchaseSummary';
+import Favorites from '../views/client/Favorites';
 
 const AppRouter = () => {
   return (
@@ -58,6 +61,8 @@ const AppRouter = () => {
         <Route path="carousel/:id/edit" element={<PromotionCarouselEdit />} />
         <Route path="payment-methods" element={<PaymentMethodsAdmin />} />
         <Route path="contact-form" element={<ContactFormAdmin />} />
+        <Route path="coupons" element={<CouponAdmin />} />
+        <Route path="product-questions" element={<ProductQuestionAdmin />} />
         {/* Add more admin routes as needed */}
       </Route>
       <Route path="/client" element={<ClientLayout />}>
@@ -112,6 +117,7 @@ const AppRouter = () => {
           <Route path="profile" element={<Profile />} />
           <Route path="orders" element={<ClientOrders />} />
           <Route path="addresses" element={<Addresses />} />
+          <Route path="favorites" element={<Favorites />} />
         </Route>
       </Route>
       <Route path="/" element={<Login />} />

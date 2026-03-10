@@ -351,3 +351,68 @@ export const getPurchaseOrderStatuses = async (token) => {
 export const updatePurchaseOrderStatus = async (statusData, token) => {
   return api.post('/purchase-order-statuses/update-purchase-order-status', statusData, token);
 };
+
+export const createCoupon = async (couponData, token) => {
+  return api.post('/coupons', couponData, token);
+};
+
+export const getCoupons = async (token) => {
+  return api.get('/coupons', token);
+};
+
+export const updateCoupon = async (id, couponData, token) => {
+  return api.patch(`/coupons/${id}`, couponData, token);
+};
+
+export const validateCoupon = async (couponData, token) => {
+  return api.post('/coupons/validate', couponData, token);
+};
+
+export const getProductReviews = async (productId, token = null) => {
+  return api.get(`/products/${productId}/reviews`, token);
+};
+
+export const upsertProductReview = async (productId, reviewData, token) => {
+  return api.post(`/products/${productId}/reviews`, reviewData, token);
+};
+
+export const getProductQuestions = async (productId, token = null) => {
+  return api.get(`/products/${productId}/questions`, token);
+};
+
+export const createProductQuestion = async (productId, questionData, token) => {
+  return api.post(`/products/${productId}/questions`, questionData, token);
+};
+
+export const answerProductQuestion = async (questionId, answerData, token) => {
+  return api.patch(`/product-questions/${questionId}/answer`, answerData, token);
+};
+
+export const getAdminProductQuestions = async (token, filter = {}) => {
+  const query = new URLSearchParams(filter).toString();
+  return api.get(`/admin/product-questions?${query}`, token);
+};
+
+export const addProductFavorite = async (productId, token) => {
+  return api.post(`/products/${productId}/favorite`, {}, token);
+};
+
+export const removeProductFavorite = async (productId, token) => {
+  return api.delete(`/products/${productId}/favorite`, token);
+};
+
+export const getMyFavorites = async (token) => {
+  return api.get('/users/me/favorites', token);
+};
+
+export const registerProductView = async (productId, token) => {
+  return api.post(`/products/${productId}/view`, {}, token);
+};
+
+export const getRecentlyViewedProducts = async (token, limit = 8) => {
+  return api.get(`/users/me/recently-viewed?limit=${limit}`, token);
+};
+
+export const getRelatedProducts = async (productId, limit = 4, token = null) => {
+  return api.get(`/products/${productId}/related?limit=${limit}`, token);
+};
