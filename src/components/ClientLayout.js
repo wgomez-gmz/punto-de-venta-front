@@ -25,7 +25,7 @@ const ClientLayout = () => {
     dispatch({ type: 'LOGOUT_USER' });
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    navigate('/client/login');
+    navigate('/login-client');
     handleClose();
   };
 
@@ -102,7 +102,7 @@ const ClientLayout = () => {
                 <Button color="inherit" onClick={() => navigate('/client/register')}>
                   Crear tu Cuenta
                 </Button>
-                <Button color="inherit" onClick={() => navigate('/client/login')}>
+                <Button color="inherit" onClick={() => navigate('/login-client')}>
                   Ingresa
                 </Button>
                 <IconButton color="inherit" onClick={() => navigate('/client/cart')}>

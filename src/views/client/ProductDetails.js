@@ -48,7 +48,7 @@ const ProductDetails = () => {
         }
       } else {
         // User not logged in, redirect to login
-        navigate('/client/login');
+        navigate('/login-client');
       }
     }
   };

@@ -251,7 +251,7 @@ const Register = () => {
               Crear Cuenta
             </Button>
             <Box textAlign="center">
-              <Link to="/client/login" style={{ textDecoration: 'none' }}>
+              <Link to="/login-client" style={{ textDecoration: 'none' }}>
                 ¿Ya tienes cuenta? Inicia Sesión
               </Link>
             </Box>

@@ -3,6 +3,21 @@ import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { loginUser } from '../../actions/userActions';
 
+const normalizeRole = (value) => String(value || '').toLowerCase().trim();
+
+const getUserRoles = (user) => {
+  const roleFromKey = user?.roleKey;
+  const roleFromRoleString = typeof user?.role === 'string' ? user.role : null;
+  const roleFromRoleObject = user?.role?.key || user?.role?.name;
+  const rolesArray = Array.isArray(user?.roles)
+    ? user.roles.map((role) => (typeof role === 'string' ? role : role?.key || role?.name))
+    : [];
+
+  return [roleFromKey, roleFromRoleString, roleFromRoleObject, ...rolesArray]
+    .map(normalizeRole)
+    .filter(Boolean);
+};
+
 const Login = () => {
   const [username, setUsername] = useState('');
   const [passwordUser, setPasswordUser] = useState('');
@@ -14,7 +29,8 @@ const Login = () => {
     try {
       const response = await dispatch(loginUser({ username, passwordUser }));
       if (response && response.user) {
-        if (response.user.role.key === 'customer') {
+        const roles = getUserRoles(response.user);
+        if (roles.includes('customer')) {
           navigate('/login-client');
         } else {
           // Save token and user for admin users

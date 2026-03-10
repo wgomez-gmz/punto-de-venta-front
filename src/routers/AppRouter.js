@@ -19,6 +19,7 @@ import PromotionCarouselEdit from '../views/admin/PromotionCarouselEdit';
 import PaymentMethodsAdmin from '../views/admin/PaymentMethodsAdmin';
 import ContactFormAdmin from '../views/admin/ContactFormAdmin';
 import ClientLayout from '../components/ClientLayout';
+import ProtectedRoute from '../components/ProtectedRoute';
 import ProductList from '../views/client/ProductList';
 import ProductDetails from '../views/client/ProductDetails';
 import ShoppingCart from '../views/client/ShoppingCart';
@@ -34,7 +35,15 @@ const AppRouter = () => {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route path="/login-client" element={<LoginClient />} />
+      <Route
+        path="/admin"
+        element={(
+          <ProtectedRoute allowedRoles={['admin', 'administrator', 'super_admin']} redirectTo="/login">
+            <AdminLayout />
+          </ProtectedRoute>
+        )}
+      >
         <Route index element={<AdminDashboard />} />
         <Route path="dashboard" element={<AdminDashboard />} />
         <Route path="products" element={<ProductAdmin />} />
@@ -59,11 +68,46 @@ const AppRouter = () => {
         <Route path="products" element={<ProductList />} />
         <Route path="products/:id" element={<ProductDetails />} />
         <Route path="cart" element={<ShoppingCart />} />
-        <Route path="checkout" element={<Checkout />} />
-        <Route path="purchase-summary" element={<PurchaseSummary />} />
-        <Route path="orders" element={<ClientOrders />} />
-        <Route path="orders/:orderId" element={<OrderDetails />} />
-        <Route path="my-account" element={<MyAccount />}>
+        <Route
+          path="checkout"
+          element={(
+            <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
+              <Checkout />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="purchase-summary"
+          element={(
+            <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
+              <PurchaseSummary />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="orders"
+          element={(
+            <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
+              <ClientOrders />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="orders/:orderId"
+          element={(
+            <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
+              <OrderDetails />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="my-account"
+          element={(
+            <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
+              <MyAccount />
+            </ProtectedRoute>
+          )}
+        >
           <Route index element={<Profile />} />
           <Route path="profile" element={<Profile />} />
           <Route path="orders" element={<ClientOrders />} />

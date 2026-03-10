@@ -3,6 +3,21 @@ import { useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginUser } from '../../actions/userActions';
 
+const normalizeRole = (value) => String(value || '').toLowerCase().trim();
+
+const getUserRoles = (user) => {
+  const roleFromKey = user?.roleKey;
+  const roleFromRoleString = typeof user?.role === 'string' ? user.role : null;
+  const roleFromRoleObject = user?.role?.key || user?.role?.name;
+  const rolesArray = Array.isArray(user?.roles)
+    ? user.roles.map((role) => (typeof role === 'string' ? role : role?.key || role?.name))
+    : [];
+
+  return [roleFromKey, roleFromRoleString, roleFromRoleObject, ...rolesArray]
+    .map(normalizeRole)
+    .filter(Boolean);
+};
+
 const LoginClient = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -17,7 +32,8 @@ const LoginClient = () => {
     try {
       const response = await dispatch(loginUser({ username: email, passwordUser: password }));
       if (response && response.user) {
-        if (response.user.role.key === 'customer') {
+        const roles = getUserRoles(response.user);
+        if (roles.includes('customer')) {
           // Save token and user for customer users
           localStorage.setItem('token', response.token);
           localStorage.setItem('user', JSON.stringify(response.user));
@@ -70,7 +86,7 @@ const LoginClient = () => {
                 <button type="submit" className="btn btn-primary w-100 mb-3">Iniciar Sesión</button>
               </form>
               <div className="text-center mb-3">
-                <Link to="/forgot-password">¿Olvidaste tu contraseña?</Link>
+                <Link to="/client/forgot-password">¿Olvidaste tu contraseña?</Link>
               </div>
               <div className="text-center mb-3">
                 <Link to="/client/register">Crear Cuenta</Link>
