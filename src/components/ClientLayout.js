@@ -85,14 +85,15 @@ const ClientLayout = () => {
                   onClick={handleMenu}
                   startIcon={<AccountCircle />}
                 >
-                  {user.name}
+                  {user?.people?.name || user?.username || 'Mi cuenta'}
                 </Button>
                 <Menu
                   anchorEl={anchorEl}
                   open={open}
                   onClose={handleClose}
                 >
-                  <MenuItem onClick={() => { navigate('/client/profile'); handleClose(); }}>Mi Perfil</MenuItem>
+                  <MenuItem onClick={() => { navigate('/client/my-account/profile'); handleClose(); }}>Mi Perfil</MenuItem>
+                  <MenuItem onClick={() => { navigate('/client/my-account/addresses'); handleClose(); }}>Direcciones</MenuItem>
                   <MenuItem onClick={() => { navigate('/client/orders'); handleClose(); }}>Mis Compras</MenuItem>
                   <MenuItem onClick={handleLogout}>Salir</MenuItem>
                 </Menu>

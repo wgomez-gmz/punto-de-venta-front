@@ -1,15 +1,19 @@
 import React, { useEffect } from 'react';
+import { useDispatch } from 'react-redux';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 const MyAccount = () => {
+  const dispatch = useDispatch();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    // Implement logout logic here, e.g., clear session, redirect to login
-    navigate('/login');
+    dispatch({ type: 'LOGOUT_USER' });
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    navigate('/login-client');
   };
 
   return (

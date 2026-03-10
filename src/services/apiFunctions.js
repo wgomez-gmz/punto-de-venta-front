@@ -26,6 +26,23 @@ export const deleteUser = async (id, token) => {
   return api.delete(`/users/${id}`, token);
 };
 
+export const getCurrentUserProfile = async (token) => {
+  return api.get('/users/me', token);
+};
+
+export const updateCurrentUserProfile = async (profileData, token) => {
+  return api.patch('/users/me/profile', profileData, token);
+};
+
+export const getCustomerUsers = async (token, filter = {}) => {
+  const query = new URLSearchParams(filter).toString();
+  return api.get(`/users/customers?${query}`, token);
+};
+
+export const updateUserStatus = async (id, status, token) => {
+  return api.patch(`/users/${id}/status`, { status }, token);
+};
+
 // Product Management
 export const createProduct = async (productData, token) => {
   return api.post('/products', productData, token);
@@ -218,6 +235,26 @@ export const updateAttachment = async (id, attachmentData, token) => {
 
 export const deleteAttachment = async (id, token) => {
   return api.delete(`/attachments/${id}`, token);
+};
+
+export const validatePostalCode = async (postalCode) => {
+  return api.post('/postal-codes/validate', { postalCode });
+};
+
+export const getMyAddresses = async (token) => {
+  return api.get('/users/me/addresses', token);
+};
+
+export const createMyAddress = async (addressData, token) => {
+  return api.post('/users/me/addresses', addressData, token);
+};
+
+export const updateMyAddress = async (id, addressData, token) => {
+  return api.patch(`/users/me/addresses/${id}`, addressData, token);
+};
+
+export const deleteMyAddress = async (id, token) => {
+  return api.delete(`/users/me/addresses/${id}`, token);
 };
 
 // Cart for client

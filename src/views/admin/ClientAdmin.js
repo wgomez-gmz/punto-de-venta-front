@@ -1,194 +1,158 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
-import { setClients, addClient, updateClient, deleteClient } from '../../actions/clientActions';
-import api from '../../services/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
+import { getCustomerUsers, updateUserStatus } from '../../services/apiFunctions';
 
 const ClientAdmin = () => {
-  const dispatch = useDispatch();
-  const { clients } = useSelector(state => state.clients);
-  const [showModal, setShowModal] = useState(false);
-  const [editingClient, setEditingClient] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    address: '',
-  });
+  const { token } = useSelector((state) => state.user);
+  const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [error, setError] = useState('');
 
-  const fetchClients = useCallback(async () => {
-    try {
-      const data = await api.get('/clients');
-      dispatch(setClients(data));
-    } catch (error) {
-      console.error('Error fetching clients:', error);
+  const loadClients = useCallback(async () => {
+    if (!token) {
+      setLoading(false);
+      return;
     }
-  }, [dispatch]);
+
+    try {
+      setLoading(true);
+      setError('');
+      const response = await getCustomerUsers(token, {
+        ...(search ? { search } : {}),
+        ...(statusFilter !== '' ? { status: statusFilter } : {}),
+      });
+      setClients(response.data || []);
+    } catch (loadError) {
+      setError(loadError.message || 'No fue posible cargar los clientes.');
+    } finally {
+      setLoading(false);
+    }
+  }, [search, statusFilter, token]);
 
   useEffect(() => {
-    fetchClients();
-  }, [fetchClients]);
+    loadClients();
+  }, [loadClients]);
 
-  const handleInputChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const handleStatusChange = async (client) => {
+    const nextStatus = client.status === 1 ? 0 : 1;
+    const message = nextStatus === 0
+      ? 'Se bloqueara el acceso del cliente. Desea continuar?'
+      : 'Se habilitara nuevamente el acceso del cliente. Desea continuar?';
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+    if (!window.confirm(message)) {
+      return;
+    }
+
     try {
-      if (editingClient) {
-        const updatedClient = await api.put(`/clients/${editingClient.id}`, formData);
-        dispatch(updateClient(updatedClient));
-      } else {
-        const newClient = await api.post('/clients', formData);
-        dispatch(addClient(newClient));
-      }
-      setShowModal(false);
-      resetForm();
-    } catch (error) {
-      console.error('Error saving client:', error);
+      await updateUserStatus(client.id, nextStatus, token);
+      await loadClients();
+    } catch (statusError) {
+      setError(statusError.message || 'No fue posible actualizar el estatus del cliente.');
     }
   };
 
-  const handleEdit = (client) => {
-    setEditingClient(client);
-    setFormData({
-      name: client.name,
-      email: client.email,
-      phone: client.phone,
-      address: client.address,
-    });
-    setShowModal(true);
-  };
-
-  const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this client?')) {
-      try {
-        await api.delete(`/clients/${id}`);
-        dispatch(deleteClient(id));
-      } catch (error) {
-        console.error('Error deleting client:', error);
-      }
-    }
-  };
-
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      email: '',
-      phone: '',
-      address: '',
-    });
-    setEditingClient(null);
-  };
-
-  const openAddModal = () => {
-    resetForm();
-    setShowModal(true);
+  const getFullName = (client) => {
+    const people = client.people || {};
+    return [people.name, people.firstLastName, people.secondLastName].filter(Boolean).join(' ') || client.username;
   };
 
   return (
     <div>
-      <h2>Client Management</h2>
-      <button className="btn btn-primary mb-3" onClick={openAddModal}>
-        Add Client
-      </button>
-      <table className="table table-striped">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Phone</th>
-            <th>Address</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {clients.map(client => (
-            <tr key={client.id}>
-              <td>{client.id}</td>
-              <td>{client.name}</td>
-              <td>{client.email}</td>
-              <td>{client.phone}</td>
-              <td>{client.address}</td>
-              <td>
-                <button className="btn btn-sm btn-warning me-2" onClick={() => handleEdit(client)}>
-                  Edit
-                </button>
-                <button className="btn btn-sm btn-danger" onClick={() => handleDelete(client.id)}>
-                  Delete
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="d-flex justify-content-between align-items-center mb-4">
+        <div>
+          <h2 className="mb-1">Clientes registrados</h2>
+          <p className="text-muted mb-0">Usuarios con cuenta cliente que pueden ser bloqueados por uso indebido.</p>
+        </div>
+      </div>
 
-      {showModal && (
-        <div className="modal show d-block" tabIndex="-1">
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <div className="modal-header">
-                <h5 className="modal-title">{editingClient ? 'Edit Client' : 'Add Client'}</h5>
-                <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
-              </div>
-              <form onSubmit={handleSubmit}>
-                <div className="modal-body">
-                  <div className="mb-3">
-                    <label className="form-label">Name</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      name="name"
-                      value={formData.name}
-                      onChange={handleInputChange}
-                      required
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label">Email</label>
-                    <input
-                      type="email"
-                      className="form-control"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      required
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label">Phone</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label">Address</label>
-                    <textarea
-                      className="form-control"
-                      name="address"
-                      value={formData.address}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    {editingClient ? 'Update' : 'Add'}
-                  </button>
-                </div>
-              </form>
+      <div className="card shadow-sm mb-4">
+        <div className="card-body">
+          <div className="row g-3">
+            <div className="col-md-8">
+              <label className="form-label fw-bold">Buscar</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Nombre, correo o telefono"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label fw-bold">Estatus</label>
+              <select
+                className="form-select"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="">Todos</option>
+                <option value="1">Activos</option>
+                <option value="0">Bloqueados</option>
+              </select>
             </div>
           </div>
         </div>
-      )}
+      </div>
+
+      {error && <div className="alert alert-danger">{error}</div>}
+
+      <div className="card shadow-sm">
+        <div className="card-body">
+          {loading ? (
+            <div className="text-center py-4">Cargando clientes...</div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-striped align-middle">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Cliente</th>
+                    <th>Correo</th>
+                    <th>Telefono</th>
+                    <th>Direcciones</th>
+                    <th>Estatus</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {clients.length === 0 && (
+                    <tr>
+                      <td colSpan="7" className="text-center text-muted py-4">
+                        No se encontraron clientes registrados.
+                      </td>
+                    </tr>
+                  )}
+                  {clients.map((client) => (
+                    <tr key={client.id}>
+                      <td>{client.id}</td>
+                      <td>{getFullName(client)}</td>
+                      <td>{client.people?.email || client.email || client.username}</td>
+                      <td>{client.people?.phone || 'Sin telefono'}</td>
+                      <td>{client.addresses?.length || 0}</td>
+                      <td>
+                        <span className={`badge ${client.status === 1 ? 'bg-success' : 'bg-danger'}`}>
+                          {client.status === 1 ? 'Activo' : 'Bloqueado'}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${client.status === 1 ? 'btn-outline-danger' : 'btn-outline-success'}`}
+                          onClick={() => handleStatusChange(client)}
+                        >
+                          {client.status === 1 ? 'Bloquear' : 'Desbloquear'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
