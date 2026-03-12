@@ -11,6 +11,7 @@ import QuizIcon from '@mui/icons-material/Quiz';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import GroupIcon from '@mui/icons-material/Group';
 import ViewCarouselIcon from '@mui/icons-material/ViewCarousel';
+import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import MenuIcon from '@mui/icons-material/Menu';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { logoutUser } from '../actions/userActions';
@@ -20,6 +21,7 @@ const navigationItems = [
   { to: '/admin/products', label: 'Productos', icon: Inventory2Icon },
   { to: '/admin/categories', label: 'Categorias', icon: CategoryIcon },
   { to: '/admin/payment-methods', label: 'Pagos', icon: PaymentsIcon },
+  { to: '/admin/payment-gateway/paypal', label: 'PayPal Gateway', icon: AccountBalanceWalletIcon },
   { to: '/admin/coupons', label: 'Cupones', icon: LocalOfferIcon },
   { to: '/admin/contact-form', label: 'Contacto', icon: ContactMailIcon },
   { to: '/admin/product-questions', label: 'Preguntas', icon: QuizIcon },

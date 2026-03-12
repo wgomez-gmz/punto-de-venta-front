@@ -287,12 +287,40 @@ export const createPurchaseOrder = async (orderData, token) => {
   return api.post('/purchase-orders', orderData, token);
 };
 
+export const confirmPurchaseOrderPayment = async (orderId, paymentData, token) => {
+  return api.post(`/purchase-orders/${orderId}/payment/confirm`, paymentData, token);
+};
+
+export const cancelPurchaseOrderPayment = async (orderId, paymentData, token) => {
+  return api.post(`/purchase-orders/${orderId}/payment/cancel`, paymentData, token);
+};
+
+export const retryPurchaseOrderPayment = async (orderId, paymentData, token) => {
+  return api.post(`/purchase-orders/${orderId}/payment/retry`, paymentData, token);
+};
+
 export const getPaymentMethodForm = async (id, token) => {
   return api.get(`/payment-methods/${id}/form`, token);
 };
 
 export const updatePaymentMethodForm = async (id, formData, token) => {
   return api.patch(`/payment-methods/${id}/form`, formData, token);
+};
+
+export const getPaypalGatewayProvider = async (token) => {
+  return api.get('/admin/payment-gateway/providers/paypal', token);
+};
+
+export const getPaypalPublicConfig = async (token) => {
+  return api.get('/payment-gateway/providers/paypal/public-config', token);
+};
+
+export const createPaypalGatewayProvider = async (providerData, token) => {
+  return api.post('/admin/payment-gateway/providers/paypal', providerData, token);
+};
+
+export const updatePaypalGatewayProvider = async (providerData, token) => {
+  return api.patch('/admin/payment-gateway/providers/paypal', providerData, token);
 };
 
 export const getFormByKey = async (key, token) => {

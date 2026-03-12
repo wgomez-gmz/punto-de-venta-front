@@ -20,6 +20,7 @@ import PaymentMethodsAdmin from '../views/admin/PaymentMethodsAdmin';
 import ContactFormAdmin from '../views/admin/ContactFormAdmin';
 import CouponAdmin from '../views/admin/CouponAdmin';
 import ProductQuestionAdmin from '../views/admin/ProductQuestionAdmin';
+import PaypalGatewayAdmin from '../views/admin/PaypalGatewayAdmin';
 import ClientLayout from '../components/ClientLayout';
 import ProtectedRoute from '../components/ProtectedRoute';
 import ProductList from '../views/client/ProductList';
@@ -33,6 +34,7 @@ import Addresses from '../views/client/Addresses';
 import Checkout from '../views/client/Checkout';
 import PurchaseSummary from '../views/client/PurchaseSummary';
 import Favorites from '../views/client/Favorites';
+import PaymentReturn from '../views/client/PaymentReturn';
 
 const AppRouter = () => {
   return (
@@ -60,6 +62,7 @@ const AppRouter = () => {
         <Route path="carousel/create" element={<PromotionCarouselCreate />} />
         <Route path="carousel/:id/edit" element={<PromotionCarouselEdit />} />
         <Route path="payment-methods" element={<PaymentMethodsAdmin />} />
+        <Route path="payment-gateway/paypal" element={<PaypalGatewayAdmin />} />
         <Route path="contact-form" element={<ContactFormAdmin />} />
         <Route path="coupons" element={<CouponAdmin />} />
         <Route path="product-questions" element={<ProductQuestionAdmin />} />
@@ -86,6 +89,14 @@ const AppRouter = () => {
           element={(
             <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
               <PurchaseSummary />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="payment-return"
+          element={(
+            <ProtectedRoute allowedRoles={['customer']} redirectTo="/login-client">
+              <PaymentReturn />
             </ProtectedRoute>
           )}
         />

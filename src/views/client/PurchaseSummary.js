@@ -1,13 +1,9 @@
 import React, { useEffect } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Container,
   Typography,
-  Card,
-  CardContent,
   Box,
-  Grid,
   Button,
   Divider,
   Paper,
@@ -18,55 +14,54 @@ import {
   Avatar,
   Chip,
   Stack,
-  Alert
+  Alert,
 } from '@mui/material';
 import {
   CheckCircle as CheckCircleIcon,
   ShoppingCart as ShoppingCartIcon,
-  LocalShipping as ShippingIcon,
-  Payment as PaymentIcon,
   Receipt as ReceiptIcon,
-  ArrowForward as ArrowForwardIcon,
-  Home as HomeIcon
+  Home as HomeIcon,
 } from '@mui/icons-material';
 import { API_BASE_URL } from '../../constants';
 
 const PurchaseSummary = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { token } = useSelector(state => state.user);
 
-  // Get order data from navigation state
   const orderData = location.state?.orderData;
-  const cartItems = location.state?.cartItems || [];
-  const total = location.state?.total || 0;
-  const paymentMethod = location.state?.paymentMethod;
+  const cartItems = location.state?.cartItems || orderData?.purchaseOrderItems || [];
+  const total = location.state?.total || orderData?.total || 0;
+  const paymentMethod = location.state?.paymentMethod || orderData?.paymentMethodSnapshot;
+  const paymentIntent = orderData?.paymentIntentSnapshot;
+  const isCanceledPayment = paymentIntent?.status === 'canceled';
+  const isPaidPayment = paymentIntent?.status === 'paid';
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  // If no order data, redirect to home
   useEffect(() => {
     if (!orderData) {
       navigate('/client');
     }
   }, [orderData, navigate]);
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('es-MX', {
-      style: 'currency',
-      currency: 'MXN'
-    }).format(price);
-  };
+  const formatPrice = (price) => new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+  }).format(Number(price || 0));
 
   const formatDate = (dateString) => {
+    if (!dateString) {
+      return 'No disponible';
+    }
+
     return new Date(dateString).toLocaleDateString('es-MX', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
     });
   };
 
@@ -77,87 +72,90 @@ const PurchaseSummary = () => {
   return (
     <Box sx={{ bgcolor: '#f8f9fa', minHeight: '100vh', py: 4 }}>
       <Container maxWidth="lg">
-        {/* Success Header */}
         <Paper elevation={0} sx={{ p: 4, mb: 4, border: '1px solid #e0e0e0', textAlign: 'center' }}>
-          <CheckCircleIcon sx={{ fontSize: 80, color: '#00a650', mb: 2 }} />
+          <CheckCircleIcon sx={{ fontSize: 80, color: isCanceledPayment ? '#d32f2f' : '#00a650', mb: 2 }} />
           <Typography variant="h4" sx={{ color: '#0F1111', fontWeight: 'bold', mb: 2 }}>
-            ¡Compra realizada con éxito!
+            {isCanceledPayment ? 'Pago cancelado' : isPaidPayment ? 'Compra realizada con exito' : 'Pedido generado'}
           </Typography>
           <Typography variant="h6" sx={{ color: '#565959', mb: 1 }}>
-            Gracias por tu compra
+            {isCanceledPayment ? 'La orden fue creada pero el pago no se completo' : 'Gracias por tu compra'}
           </Typography>
           <Typography variant="body1" sx={{ color: '#565959' }}>
-            Tu pedido ha sido procesado correctamente. Recibirás un correo electrónico con los detalles.
+            {isCanceledPayment
+              ? 'Puedes volver a intentar el pago desde tu historial de pedidos.'
+              : 'Tu pedido ha sido procesado correctamente. Recibiras un correo electronico con los detalles.'}
           </Typography>
         </Paper>
 
         <Box sx={{ display: 'flex', gap: 3, flexDirection: { xs: 'column', lg: 'row' } }}>
-          {/* Order Items - Left Side */}
           <Box sx={{ flex: { xs: '1', lg: '3' }, maxWidth: { lg: '75%' } }}>
             <Paper elevation={0} sx={{ p: 3, mb: 3, border: '1px solid #e0e0e0' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
                 <ShoppingCartIcon sx={{ mr: 2, color: '#007185' }} />
                 <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                  Artículos comprados ({cartItems.length})
+                  Articulos del pedido ({cartItems.length})
                 </Typography>
               </Box>
 
               <List>
                 {cartItems.map((item, index) => {
-                  const product = item.product;
-                  const variation = item.productVariation;
-                  const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
+                  const product = item.product || item.productSnapshot || {};
+                  const variation = item.productVariation || item.productVariationSnapshot;
+                  const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : (item.price || 0);
+                  const productName = product.name || 'Producto no disponible';
+                  const productImage = product.attachmentId
+                    ? `${API_BASE_URL}/attachments/${product.attachmentId}/image`
+                    : `${API_BASE_URL}/assets/image-product-default.webp`;
 
                   return (
-                    <ListItem key={index} sx={{ px: 0, py: 2, alignItems: 'flex-start' }}>
+                    <ListItem key={`${item.id || 'item'}-${index}`} sx={{ px: 0, py: 2, alignItems: 'flex-start' }}>
                       <ListItemAvatar sx={{ mt: 0, mr: 2 }}>
                         <Avatar
-                          src={product.attachmentId ? `${API_BASE_URL}/attachments/${product.attachmentId}/image` : `${API_BASE_URL}/assets/image-product-default.webp`}
+                          src={productImage}
                           variant="rounded"
                           sx={{ width: 80, height: 80, border: '1px solid #e0e0e0' }}
                         />
                       </ListItemAvatar>
                       <ListItemText
                         sx={{ my: 0, flex: 1 }}
-                        primary={
+                        primary={(
                           <Typography variant="subtitle1" sx={{ fontWeight: 'bold', color: '#0F1111' }}>
-                            {product.name}
+                            {productName}
                           </Typography>
-                        }
-                        secondary={
+                        )}
+                        secondary={(
                           <Box sx={{ mt: 0.5 }}>
-                            {variation && (
+                            {variation?.combination && (
                               <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                                 {variation.combination}
                               </Typography>
                             )}
                             <Typography variant="body2" color="text.secondary">
-                              Cantidad: {item.quantity}
+                              Cantidad: {item.quantity || 0}
                             </Typography>
                           </Box>
-                        }
+                        )}
                       />
                       <Box sx={{ textAlign: 'right', ml: 2 }}>
-                        {item.discountEnable && item.discountedPrice && item.discountedPrice > 0 && (
+                        {item.discountEnable && item.discountedPrice && item.discountedPrice > 0 ? (
                           <Box>
                             <Typography
                               variant="body2"
                               sx={{
                                 textDecoration: 'line-through',
                                 color: 'text.secondary',
-                                fontSize: '0.875rem'
+                                fontSize: '0.875rem',
                               }}
                             >
-                              {formatPrice(item.price * item.quantity)}
+                              {formatPrice((item.price || 0) * (item.quantity || 0))}
                             </Typography>
                             <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                              {formatPrice(price * item.quantity)}
+                              {formatPrice(price * (item.quantity || 0))}
                             </Typography>
                           </Box>
-                        )}
-                        {!item.discountEnable && (
+                        ) : (
                           <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                            {formatPrice(price * item.quantity)}
+                            {formatPrice(price * (item.quantity || 0))}
                           </Typography>
                         )}
                       </Box>
@@ -167,7 +165,6 @@ const PurchaseSummary = () => {
               </List>
             </Paper>
 
-            {/* Action Buttons */}
             <Paper elevation={0} sx={{ p: 3, border: '1px solid #e0e0e0' }}>
               <Stack spacing={2}>
                 <Button
@@ -179,7 +176,7 @@ const PurchaseSummary = () => {
                     bgcolor: '#ffd814',
                     color: 'black',
                     fontWeight: 'bold',
-                    '&:hover': { bgcolor: '#fcd200' }
+                    '&:hover': { bgcolor: '#fcd200' },
                   }}
                 >
                   Ver detalles del pedido
@@ -193,7 +190,7 @@ const PurchaseSummary = () => {
                   sx={{
                     borderColor: '#007185',
                     color: '#007185',
-                    '&:hover': { borderColor: '#007185', bgcolor: 'rgba(0, 113, 133, 0.04)' }
+                    '&:hover': { borderColor: '#007185', bgcolor: 'rgba(0, 113, 133, 0.04)' },
                   }}
                 >
                   Continuar comprando
@@ -202,10 +199,8 @@ const PurchaseSummary = () => {
             </Paper>
           </Box>
 
-          {/* Order Summary - Right Side */}
           <Box sx={{ flex: { xs: '1', lg: '1' } }}>
             <Stack spacing={3}>
-              {/* Order Summary */}
               <Paper elevation={0} sx={{ p: 3, border: '1px solid #e0e0e0' }}>
                 <Typography variant="h6" sx={{ mb: 3, color: '#0F1111', fontWeight: 'bold' }}>
                   Resumen del pedido
@@ -222,7 +217,7 @@ const PurchaseSummary = () => {
 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
                   <Typography variant="body2" color="text.secondary">
-                    Envío
+                    Envio
                   </Typography>
                   <Typography variant="body2" sx={{ color: '#0F1111' }}>
                     Gratis
@@ -233,34 +228,33 @@ const PurchaseSummary = () => {
 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
                   <Typography variant="body1" sx={{ fontWeight: 'bold', color: '#0F1111' }}>
-                    Total pagado
+                    Total
                   </Typography>
-                  <Typography variant="h5" sx={{ fontWeight: 'bold', color: '#00a650' }}>
+                  <Typography variant="h5" sx={{ fontWeight: 'bold', color: isCanceledPayment ? '#d32f2f' : '#00a650' }}>
                     {formatPrice(total)}
                   </Typography>
                 </Box>
 
                 <Chip
-                  label="Pago exitoso"
+                  label={isCanceledPayment ? 'Pago cancelado' : isPaidPayment ? 'Pago exitoso' : 'Pago pendiente'}
                   sx={{
-                    bgcolor: '#d1e7dd',
-                    color: '#0f5132',
+                    bgcolor: isCanceledPayment ? '#f8d7da' : isPaidPayment ? '#d1e7dd' : '#fff3cd',
+                    color: isCanceledPayment ? '#842029' : isPaidPayment ? '#0f5132' : '#664d03',
                     fontWeight: 'bold',
                     width: '100%',
-                    py: 1
+                    py: 1,
                   }}
                 />
               </Paper>
 
-              {/* Order Details */}
               <Paper elevation={0} sx={{ p: 3, border: '1px solid #e0e0e0' }}>
                 <Typography variant="h6" sx={{ mb: 3, color: '#0F1111', fontWeight: 'bold' }}>
-                  Información del pedido
+                  Informacion del pedido
                 </Typography>
 
                 <Box sx={{ mb: 2 }}>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    Número de pedido
+                    Numero de pedido
                   </Typography>
                   <Typography variant="body1" sx={{ fontWeight: 'bold', color: '#0F1111' }}>
                     #{orderData.id}
@@ -280,7 +274,7 @@ const PurchaseSummary = () => {
 
                 <Box sx={{ mb: 2 }}>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    Método de pago
+                    Metodo de pago
                   </Typography>
                   {paymentMethod ? (
                     <Box>
@@ -293,7 +287,7 @@ const PurchaseSummary = () => {
                     </Box>
                   ) : (
                     <Typography variant="body2" color="text.secondary">
-                      Información no disponible
+                      Informacion no disponible
                     </Typography>
                   )}
                 </Box>
@@ -309,29 +303,51 @@ const PurchaseSummary = () => {
                     sx={{
                       bgcolor: '#cff4fc',
                       color: '#055160',
-                      fontWeight: 'bold'
+                      fontWeight: 'bold',
                     }}
                   />
                 </Box>
+
+                {paymentIntent && (
+                  <>
+                    <Divider sx={{ my: 2 }} />
+                    <Box>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Intent de pago
+                      </Typography>
+                      <Typography variant="body1" sx={{ fontWeight: 'bold', color: '#0F1111' }}>
+                        #{paymentIntent.id}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Estado: {paymentIntent.status}
+                      </Typography>
+                    </Box>
+                  </>
+                )}
               </Paper>
 
-              {/* Next Steps */}
               <Paper elevation={0} sx={{ p: 3, border: '1px solid #e0e0e0' }}>
                 <Typography variant="h6" sx={{ mb: 3, color: '#0F1111', fontWeight: 'bold' }}>
-                  ¿Qué sigue?
+                  Que sigue
                 </Typography>
 
-                <Alert severity="info" sx={{ mb: 2 }}>
+                <Alert severity={isCanceledPayment ? 'warning' : 'info'} sx={{ mb: 2 }}>
                   <Typography variant="body2">
-                    Te enviaremos actualizaciones sobre el estado de tu pedido por correo electrónico.
+                    {isCanceledPayment
+                      ? 'El pago fue cancelado. Puedes volver a intentarlo desde el detalle del pedido.'
+                      : 'Te enviaremos actualizaciones sobre el estado de tu pedido por correo electronico.'}
                   </Typography>
                 </Alert>
 
-                <Typography variant="body2" color="text.secondary">
-                  • Recibirás un correo de confirmación con los detalles de tu compra<br/>
-                  • Tu pedido será procesado en las próximas 24-48 horas<br/>
-                  • Te notificaremos cuando tu pedido sea enviado
-                </Typography>
+                {!isCanceledPayment && (
+                  <Typography variant="body2" color="text.secondary">
+                    Recibiras un correo de confirmacion con los detalles de tu compra.
+                    <br />
+                    Tu pedido sera procesado en las proximas 24-48 horas.
+                    <br />
+                    Te notificaremos cuando tu pedido sea enviado.
+                  </Typography>
+                )}
               </Paper>
             </Stack>
           </Box>

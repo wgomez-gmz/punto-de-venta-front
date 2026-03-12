@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Container,
   Typography,
@@ -30,7 +30,12 @@ import {
   Tooltip,
   AppBar,
   Toolbar,
-  Stack
+  Stack,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Alert
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
@@ -48,13 +53,20 @@ import {
 } from '@mui/icons-material';
 import { fetchClientOrderById } from '../../actions/orderActions';
 import { API_BASE_URL } from '../../constants';
+import { getPaymentMethods, retryPurchaseOrderPayment } from '../../services/apiFunctions';
 
 const OrderDetails = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const { orderId } = useParams();
   const { currentOrder, loading } = useSelector(state => state.orders);
   const { token } = useSelector(state => state.user);
+  const [paymentMethods, setPaymentMethods] = useState([]);
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState('');
+  const [paymentActionLoading, setPaymentActionLoading] = useState(false);
+  const [paymentActionError, setPaymentActionError] = useState('');
+  const [paymentMessage, setPaymentMessage] = useState(location.state?.paymentMessage || '');
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -65,6 +77,22 @@ const OrderDetails = () => {
       dispatch(fetchClientOrderById(orderId, token));
     }
   }, [dispatch, token, orderId]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    getPaymentMethods(token)
+      .then((methods) => setPaymentMethods((methods || []).filter((method) => method.isActive)))
+      .catch(() => setPaymentMethods([]));
+  }, [token]);
+
+  useEffect(() => {
+    if (currentOrder?.paymentMethodSnapshot?.id) {
+      setSelectedPaymentMethodId(String(currentOrder.paymentMethodSnapshot.id));
+    }
+  }, [currentOrder]);
 
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('es-MX', {
@@ -129,6 +157,40 @@ const OrderDetails = () => {
         return 3;
       default:
         return 0;
+    }
+  };
+
+  const isPendingPayment = useMemo(() => {
+    return currentOrder?.currentStatus?.key === 'pending_payment' || currentOrder?.paymentIntentSnapshot?.status === 'pending_approval';
+  }, [currentOrder]);
+
+  const handleRetryPayment = async () => {
+    if (!token || !orderId) {
+      return;
+    }
+
+    const selectedPaymentMethod = paymentMethods.find((method) => String(method.id) === selectedPaymentMethodId);
+    if (!selectedPaymentMethod) {
+      setPaymentActionError('Selecciona un metodo de pago valido.');
+      return;
+    }
+
+    try {
+      setPaymentActionLoading(true);
+      setPaymentActionError('');
+      const order = await retryPurchaseOrderPayment(orderId, { paymentMethod: selectedPaymentMethod }, token);
+
+      if (selectedPaymentMethod.name === 'paypal' && order?.paymentIntentSnapshot?.approvalUrl) {
+        window.location.href = order.paymentIntentSnapshot.approvalUrl;
+        return;
+      }
+
+      setPaymentMessage('Metodo de pago actualizado. Puedes continuar con el proceso de pago.');
+      dispatch(fetchClientOrderById(orderId, token));
+    } catch (error) {
+      setPaymentActionError(error.message || 'No fue posible reintentar el pago.');
+    } finally {
+      setPaymentActionLoading(false);
     }
   };
 
@@ -205,6 +267,16 @@ const OrderDetails = () => {
           <Typography variant="h6" sx={{ mb: 3, color: '#0F1111', fontWeight: 'bold' }}>
             Estado del pedido
           </Typography>
+          {paymentMessage && (
+            <Alert severity="info" sx={{ mb: 3 }} onClose={() => setPaymentMessage('')}>
+              {paymentMessage}
+            </Alert>
+          )}
+          {paymentActionError && (
+            <Alert severity="error" sx={{ mb: 3 }} onClose={() => setPaymentActionError('')}>
+              {paymentActionError}
+            </Alert>
+          )}
           <Stepper activeStep={getActiveStep(getStatusText(order))} alternativeLabel>
             <Step>
               <StepLabel StepIconComponent={CheckCircleIcon}>
@@ -380,6 +452,45 @@ const OrderDetails = () => {
           {/* Order Summary - Right Side - 25% of space */}
           <Box sx={{ flex: { xs: '1', lg: '1' } }}>
             <Stack spacing={3}>
+              {isPendingPayment && (
+                <Paper elevation={0} sx={{ p: 3, border: '1px solid #e0e0e0' }}>
+                  <Typography variant="h6" sx={{ mb: 2, color: '#0F1111', fontWeight: 'bold' }}>
+                    Completar pago
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    Si cerraste PayPal o quieres cambiar el metodo de pago, puedes reintentar desde aqui.
+                  </Typography>
+                  <FormControl fullWidth sx={{ mb: 2 }}>
+                    <InputLabel>Metodo de pago</InputLabel>
+                    <Select
+                      label="Metodo de pago"
+                      value={selectedPaymentMethodId}
+                      onChange={(event) => setSelectedPaymentMethodId(event.target.value)}
+                    >
+                      {paymentMethods.map((method) => (
+                        <MenuItem key={method.id} value={String(method.id)}>
+                          {method.displayName}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <Button
+                    variant="contained"
+                    fullWidth
+                    onClick={handleRetryPayment}
+                    disabled={paymentActionLoading}
+                    sx={{
+                      bgcolor: '#ffd814',
+                      color: 'black',
+                      fontWeight: 'bold',
+                      '&:hover': { bgcolor: '#fcd200' }
+                    }}
+                  >
+                    {paymentActionLoading ? 'Procesando...' : 'Reintentar pago'}
+                  </Button>
+                </Paper>
+              )}
+
               {/* Order Summary */}
               <Paper elevation={0} sx={{ p: 3, border: '1px solid #e0e0e0' }}>
                 <Typography variant="h6" sx={{ mb: 3, color: '#0F1111', fontWeight: 'bold' }}>
