@@ -54,6 +54,7 @@ import {
 import { fetchClientOrderById } from '../../actions/orderActions';
 import { API_BASE_URL } from '../../constants';
 import { getPaymentMethods, retryPurchaseOrderPayment } from '../../services/apiFunctions';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const OrderDetails = () => {
   const dispatch = useDispatch();
@@ -316,7 +317,9 @@ const OrderDetails = () => {
               </Box>
 
               <List sx={{ minHeight: '400px' }}>
-                {order.purchaseOrderItems?.map((item, index) => (
+                {order.purchaseOrderItems?.map((item, index) => {
+                  const { finalPrice, originalPrice, hasDiscount } = resolveDisplayPricing(item);
+                  return (
                   <ListItem key={index} sx={{ px: 0, py: 2, alignItems: 'flex-start' }}>
                     <ListItemAvatar sx={{ mt: 0, mr: 2 }}>
                       <IconButton
@@ -370,7 +373,7 @@ const OrderDetails = () => {
                       }
                     />
                     <Box sx={{ textAlign: 'right', ml: 2, flexShrink: 0 }}>
-                      {item.discountedPrice && item.discountedPrice !== item.price ? (
+                      {hasDiscount ? (
                         <Box>
                           <Typography
                             variant="body2"
@@ -380,15 +383,15 @@ const OrderDetails = () => {
                               fontSize: '0.875rem'
                             }}
                           >
-                            {formatPrice(item.price)}
+                            {formatPrice(originalPrice)}
                           </Typography>
                           <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                            {formatPrice(item.discountedPrice)}
+                            {formatPrice(finalPrice)}
                           </Typography>
                         </Box>
                       ) : (
                         <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                          {formatPrice(item.price)}
+                          {formatPrice(finalPrice)}
                         </Typography>
                       )}
                       <Box sx={{ mt: 2 }}>
@@ -405,7 +408,8 @@ const OrderDetails = () => {
                       </Box>
                     </Box>
                   </ListItem>
-                ))}
+                  );
+                })}
               </List>
             </Paper>
             {/* Action Buttons */}

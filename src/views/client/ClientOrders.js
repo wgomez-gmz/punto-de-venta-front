@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import { fetchClientOrders } from '../../actions/orderActions';
 import { API_BASE_URL } from '../../constants';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const ClientOrders = () => {
   const dispatch = useDispatch();
@@ -216,7 +217,9 @@ const ClientOrders = () => {
 
                 {/* Order Items */}
                 <Box>
-                  {order.purchaseOrderItems && order.purchaseOrderItems.map((item, index) => (
+                  {order.purchaseOrderItems && order.purchaseOrderItems.map((item, index) => {
+                    const { finalPrice, originalPrice, hasDiscount } = resolveDisplayPricing(item);
+                    return (
                     <Box key={index} sx={{ display: 'flex', mb: 3, pb: 3, borderBottom: index < order.purchaseOrderItems.length - 1 ? '1px solid #e7e7e7' : 'none' }}>
                       <Avatar
                         src={
@@ -252,7 +255,7 @@ const ClientOrders = () => {
                           Cantidad: {item.quantity}
                         </Typography>
                         <Box>
-                          {item.discountedPrice && item.discountedPrice !== item.price ? (
+                          {hasDiscount ? (
                             <>
                               <Typography
                                 component="span"
@@ -263,24 +266,25 @@ const ClientOrders = () => {
                                   fontSize: '0.875rem'
                                 }}
                               >
-                                {formatPrice(item.price)}
+                                {formatPrice(originalPrice)}
                               </Typography>
                               <Typography
                                 component="span"
                                 sx={{ fontWeight: 'bold', color: '#0F1111' }}
                               >
-                                {formatPrice(item.discountedPrice)}
+                                {formatPrice(finalPrice)}
                               </Typography>
                             </>
                           ) : (
                             <Typography sx={{ fontWeight: 'bold', color: '#0F1111' }}>
-                              {formatPrice(item.price)}
+                              {formatPrice(finalPrice)}
                             </Typography>
                           )}
                         </Box>
                       </Box>
                     </Box>
-                  ))}
+                    );
+                  })}
                 </Box>
 
                 {/* Order Actions */}

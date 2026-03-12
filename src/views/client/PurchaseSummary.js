@@ -23,6 +23,7 @@ import {
   Home as HomeIcon,
 } from '@mui/icons-material';
 import { API_BASE_URL } from '../../constants';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const PurchaseSummary = () => {
   const location = useLocation();
@@ -101,7 +102,7 @@ const PurchaseSummary = () => {
                 {cartItems.map((item, index) => {
                   const product = item.product || item.productSnapshot || {};
                   const variation = item.productVariation || item.productVariationSnapshot;
-                  const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : (item.price || 0);
+                  const { finalPrice, originalPrice, hasDiscount } = resolveDisplayPricing(item);
                   const productName = product.name || 'Producto no disponible';
                   const productImage = product.attachmentId
                     ? `${API_BASE_URL}/attachments/${product.attachmentId}/image`
@@ -137,7 +138,7 @@ const PurchaseSummary = () => {
                         )}
                       />
                       <Box sx={{ textAlign: 'right', ml: 2 }}>
-                        {item.discountEnable && item.discountedPrice && item.discountedPrice > 0 ? (
+                        {hasDiscount ? (
                           <Box>
                             <Typography
                               variant="body2"
@@ -147,15 +148,15 @@ const PurchaseSummary = () => {
                                 fontSize: '0.875rem',
                               }}
                             >
-                              {formatPrice((item.price || 0) * (item.quantity || 0))}
+                              {formatPrice(originalPrice * (item.quantity || 0))}
                             </Typography>
                             <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                              {formatPrice(price * (item.quantity || 0))}
+                              {formatPrice(finalPrice * (item.quantity || 0))}
                             </Typography>
                           </Box>
                         ) : (
                           <Typography variant="h6" sx={{ color: '#0F1111', fontWeight: 'bold' }}>
-                            {formatPrice(price * (item.quantity || 0))}
+                            {formatPrice(finalPrice * (item.quantity || 0))}
                           </Typography>
                         )}
                       </Box>

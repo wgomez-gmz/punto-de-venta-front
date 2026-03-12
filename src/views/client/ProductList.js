@@ -6,6 +6,7 @@ import api from '../../services/api';
 import { getRecentlyViewedProducts } from '../../services/apiFunctions';
 import { API_BASE_URL } from '../../constants';
 import defaultImage from '../../assets/image-product-default.webp';
+import { resolveDisplayPricing } from '../../utils/pricing';
 import 'bootstrap/dist/js/bootstrap.bundle.min.js';
 
 const RECENT_PRODUCTS_STORAGE_KEY = 'recentlyViewedProducts';
@@ -118,9 +119,11 @@ const ProductList = () => {
           <div className="mb-5">
             <h2 className="mb-4">Visto recientemente</h2>
             <div className="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4">
-              {recentProducts.map((product) => (
-                <div className="col" key={product.id}>
-                  <div className="card h-100 shadow-sm border-0">
+              {recentProducts.map((product) => {
+                const pricing = resolveDisplayPricing(product);
+                return (
+                  <div className="col" key={product.id}>
+                    <div className="card h-100 shadow-sm border-0">
                     <img
                       src={product.attachmentId && product.attachmentId !== 0 ? `${API_BASE_URL}/attachments/${product.attachmentId}/image` : defaultImage}
                       className="card-img-top"
@@ -134,15 +137,21 @@ const ProductList = () => {
                         <small className="text-muted ms-2">({product.reviewCount || 0})</small>
                       </div>
                       <div className="mt-auto d-flex justify-content-between align-items-center">
-                        <span className="h5 text-primary mb-0">${product.price}</span>
+                        <div className="d-flex flex-column">
+                          <span className="h5 text-primary mb-0">${pricing.finalPrice}</span>
+                          {pricing.hasDiscount && (
+                            <small className="text-muted text-decoration-line-through">${pricing.originalPrice}</small>
+                          )}
+                        </div>
                         <Link to={`/client/products/${product.id}`} className="btn btn-outline-primary btn-sm">
                           Ver
                         </Link>
                       </div>
                     </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -150,9 +159,11 @@ const ProductList = () => {
         <div>
           <h2 className="mb-4">Productos</h2>
           <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-4 g-4">
-            {products.map((product) => (
-              <div key={product.id} className="col">
-                <div className="card h-100 shadow-sm border-0">
+            {products.map((product) => {
+              const pricing = resolveDisplayPricing(product);
+              return (
+                <div key={product.id} className="col">
+                  <div className="card h-100 shadow-sm border-0">
                   <img src={product.attachmentId && product.attachmentId !== 0 ? `${API_BASE_URL}/attachments/${product.attachmentId}/image` : defaultImage} className="card-img-top" alt={product.name} style={{ height: '200px', objectFit: 'cover' }} />
                   <div className="card-body d-flex flex-column">
                     <h5 className="card-title">{product.name}</h5>
@@ -162,16 +173,22 @@ const ProductList = () => {
                     </div>
                     <div className="mt-auto">
                       <div className="d-flex justify-content-between align-items-center">
-                        <span className="h4 text-primary mb-0">${product.price}</span>
+                        <div className="d-flex flex-column">
+                          <span className="h4 text-primary mb-0">${pricing.finalPrice}</span>
+                          {pricing.hasDiscount && (
+                            <small className="text-muted text-decoration-line-through">${pricing.originalPrice}</small>
+                          )}
+                        </div>
                         <Link to={`/client/products/${product.id}`} className="btn btn-primary">
                           Ver detalles
                         </Link>
                       </div>
                     </div>
                   </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

@@ -17,6 +17,7 @@ import {
 } from '../../services/apiFunctions';
 import { API_BASE_URL } from '../../constants';
 import defaultImage from '../../assets/image-product-default.webp';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const RECENT_PRODUCTS_STORAGE_KEY = 'recentlyViewedProducts';
 
@@ -43,23 +44,43 @@ const ProductDetails = () => {
 
   const variationAttributes = product?.attributes?.filter((attr) => attr.usedInVariations) || [];
 
+  const parseCombination = (combination = '') =>
+    combination
+      .split('+')
+      .map((segment) => segment.trim())
+      .filter(Boolean)
+      .reduce((accumulator, segment) => {
+        const separatorIndex = segment.indexOf(':');
+        if (separatorIndex === -1) {
+          return accumulator;
+        }
+
+        const key = segment.slice(0, separatorIndex).trim();
+        const value = segment.slice(separatorIndex + 1).trim();
+        if (key) {
+          accumulator[key] = value;
+        }
+        return accumulator;
+      }, {});
+
   const getCurrentVariation = () => {
     if (!product?.variations || variationAttributes.length === 0) return null;
 
     const selectedKeys = Object.keys(selectedVariations);
     if (selectedKeys.length !== variationAttributes.length) return null;
 
-    const combination = variationAttributes
-      .map((attr) => `${attr.name}: ${selectedVariations[attr.name]}`)
-      .join(' + ');
-
-    return product.variations.find((variation) => variation.combination === combination) || null;
+    return product.variations.find((variation) => {
+      const variationMap = parseCombination(variation.combination);
+      return variationAttributes.every(
+        (attribute) => variationMap[attribute.name] === selectedVariations[attribute.name]
+      );
+    }) || null;
   };
 
   const currentVariation = getCurrentVariation();
-  const displayPrice = currentVariation?.price || product?.price || 0;
-  const displayStock = currentVariation?.stock || product?.stock || 0;
-  const displayDiscountedPrice = currentVariation?.discountedPrice || product?.discountedPrice;
+  const pricingTarget = currentVariation || product;
+  const { finalPrice, originalPrice, hasDiscount } = resolveDisplayPricing(pricingTarget);
+  const displayStock = currentVariation?.stock ?? product?.stock ?? 0;
   const images = product?.attachments?.length
     ? product.attachments.map((attachmentId) => attachmentId === 0 ? defaultImage : `${API_BASE_URL}/attachments/${attachmentId}/image`)
     : [defaultImage];
@@ -288,9 +309,9 @@ const ProductDetails = () => {
                   <div className="row align-items-center mb-4">
                     <div className="col">
                       <div className="d-flex align-items-baseline">
-                        <span className="display-4 text-primary fw-bold me-2">${displayPrice}</span>
-                        {displayDiscountedPrice && displayDiscountedPrice > 0 && (
-                          <span className="text-muted text-decoration-line-through">${displayDiscountedPrice}</span>
+                        <span className="display-4 text-primary fw-bold me-2">${finalPrice}</span>
+                        {hasDiscount && (
+                          <span className="text-muted text-decoration-line-through">${originalPrice}</span>
                         )}
                       </div>
                       <small className="text-muted">Stock disponible: {displayStock} unidades</small>
@@ -357,9 +378,11 @@ const ProductDetails = () => {
                   <hr />
                   <h4 className="mb-3">Productos relacionados</h4>
                   <div className="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4">
-                    {relatedProducts.map((relatedProduct) => (
-                      <div key={relatedProduct.id} className="col">
-                        <div className="card h-100 shadow-sm border-0">
+                    {relatedProducts.map((relatedProduct) => {
+                      const pricing = resolveDisplayPricing(relatedProduct);
+                      return (
+                        <div key={relatedProduct.id} className="col">
+                          <div className="card h-100 shadow-sm border-0">
                           <img
                             src={relatedProduct.attachmentId && relatedProduct.attachmentId !== 0 ? `${API_BASE_URL}/attachments/${relatedProduct.attachmentId}/image` : defaultImage}
                             className="card-img-top"
@@ -373,15 +396,21 @@ const ProductDetails = () => {
                               <small className="text-muted ms-2">({relatedProduct.reviewCount || 0})</small>
                             </div>
                             <div className="mt-auto d-flex justify-content-between align-items-center">
-                              <span className="h6 text-primary mb-0">${relatedProduct.price}</span>
+                              <div className="d-flex flex-column">
+                                <span className="h6 text-primary mb-0">${pricing.finalPrice}</span>
+                                {pricing.hasDiscount && (
+                                  <small className="text-muted text-decoration-line-through">${pricing.originalPrice}</small>
+                                )}
+                              </div>
                               <Link to={`/client/products/${relatedProduct.id}`} className="btn btn-sm btn-primary">
                                 Ver
                               </Link>
                             </div>
                           </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>

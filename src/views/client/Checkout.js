@@ -31,6 +31,7 @@ import {
   validateCoupon,
 } from '../../services/apiFunctions';
 import { API_BASE_URL } from '../../constants';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const PAYPAL_SCRIPT_ID = 'paypal-sdk-script';
 
@@ -161,8 +162,8 @@ const Checkout = () => {
     return items
       .filter((item) => item.enable)
       .reduce((total, item) => {
-        const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
-        return total + (price * item.quantity);
+        const { finalPrice } = resolveDisplayPricing(item);
+        return total + (finalPrice * item.quantity);
       }, 0);
   };
 
@@ -762,7 +763,7 @@ const Checkout = () => {
                 {items && items.filter((item) => item.enable).map((item) => {
                   const product = item.product;
                   const variation = item.productVariation;
-                  const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
+                  const { finalPrice, originalPrice, hasDiscount } = resolveDisplayPricing(item);
 
                   return (
                     <Box key={item.id} sx={{ display: 'flex', mb: 2, pb: 2, borderBottom: '1px solid #f0f0f0' }}>
@@ -793,8 +794,13 @@ const Checkout = () => {
                         </Typography>
                       </Box>
                       <Box sx={{ textAlign: 'right' }}>
+                        {hasDiscount && (
+                          <Typography variant="body2" color="text.secondary" sx={{ textDecoration: 'line-through' }}>
+                            {formatPrice(originalPrice * item.quantity)}
+                          </Typography>
+                        )}
                         <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                          {formatPrice(price * item.quantity)}
+                          {formatPrice(finalPrice * item.quantity)}
                         </Typography>
                       </Box>
                     </Box>

@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import { getMyFavorites, removeProductFavorite } from '../../services/apiFunctions';
 import { API_BASE_URL } from '../../constants';
 import defaultImage from '../../assets/image-product-default.webp';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const Favorites = () => {
   const { token } = useSelector((state) => state.user);
@@ -70,9 +71,11 @@ const Favorites = () => {
             {favorites.length === 0 && (
               <div className="col-12 text-center text-muted py-4">Aun no tienes productos en favoritos.</div>
             )}
-            {favorites.map((product) => (
-              <div className="col" key={product.id}>
-                <div className="card h-100 border-0 shadow-sm">
+            {favorites.map((product) => {
+              const pricing = resolveDisplayPricing(product);
+              return (
+                <div className="col" key={product.id}>
+                  <div className="card h-100 border-0 shadow-sm">
                   <img
                     src={product.attachmentId && product.attachmentId !== 0 ? `${API_BASE_URL}/attachments/${product.attachmentId}/image` : defaultImage}
                     className="card-img-top"
@@ -86,7 +89,12 @@ const Favorites = () => {
                       <small className="text-muted ms-2">({product.reviewCount || 0})</small>
                     </div>
                     <div className="mt-auto d-flex justify-content-between align-items-center gap-2">
-                      <span className="h5 text-primary mb-0">${product.price}</span>
+                      <div className="d-flex flex-column">
+                        <span className="h5 text-primary mb-0">${pricing.finalPrice}</span>
+                        {pricing.hasDiscount && (
+                          <small className="text-muted text-decoration-line-through">${pricing.originalPrice}</small>
+                        )}
+                      </div>
                       <div className="d-flex gap-2">
                         <Link className="btn btn-outline-primary btn-sm" to={`/client/products/${product.id}`}>
                           Ver
@@ -97,9 +105,10 @@ const Favorites = () => {
                       </div>
                     </div>
                   </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

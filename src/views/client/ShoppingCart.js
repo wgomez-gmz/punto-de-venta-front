@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../../constants';
 import { fetchClientCart, updateCartItemQuantity, removeFromCartAPI } from '../../actions/cartActions';
 import api from '../../services/api';
+import { resolveDisplayPricing } from '../../utils/pricing';
 
 const ShoppingCart = () => {
   const dispatch = useDispatch();
@@ -42,9 +43,8 @@ const ShoppingCart = () => {
   };
 
   const calculateItemPrice = (item) => {
-    // Use the prices directly from the cart item
-    const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
-    return price * item.quantity;
+    const { finalPrice } = resolveDisplayPricing(item);
+    return finalPrice * item.quantity;
   };
 
   const handleItemEnableToggle = async (itemId, enable) => {
@@ -85,8 +85,8 @@ const ShoppingCart = () => {
     return items
       .filter(item => item.enable)
       .reduce((total, item) => {
-        // Use the original price from the cart item
-        return total + (item.price * item.quantity);
+        const { originalPrice } = resolveDisplayPricing(item);
+        return total + (originalPrice * item.quantity);
       }, 0);
   };
 
@@ -142,8 +142,7 @@ const ShoppingCart = () => {
                   {items.map(item => {
                     const product = item.product;
                     const variation = item.productVariation;
-                    const price = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
-                    const originalPrice = item.price;
+                    const { finalPrice, originalPrice, hasDiscount } = resolveDisplayPricing(item);
 
                     return (
                       <div key={item.id} className="border-bottom p-3">
@@ -186,23 +185,18 @@ const ShoppingCart = () => {
                               <small className="text-muted">{variation.combination}</small>
                             )}
                             <div className="mt-2">
-                              {(() => {
-                                const unitPrice = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
-                                const originalUnitPrice = item.price;
-
-                                return unitPrice < originalUnitPrice ? (
-                                  <>
-                                    <span className="text-decoration-line-through text-muted me-2">
-                                      {formatPrice(originalUnitPrice)}
-                                    </span>
-                                    <span className="text-success fw-bold">
-                                      {formatPrice(unitPrice)}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <span className="fw-bold">{formatPrice(unitPrice)}</span>
-                                );
-                              })()}
+                              {hasDiscount ? (
+                                <>
+                                  <span className="text-decoration-line-through text-muted me-2">
+                                    {formatPrice(originalPrice)}
+                                  </span>
+                                  <span className="text-success fw-bold">
+                                    {formatPrice(finalPrice)}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="fw-bold">{formatPrice(finalPrice)}</span>
+                              )}
                             </div>
                             <div className="mt-2">
                               <button
@@ -233,26 +227,14 @@ const ShoppingCart = () => {
                                 </button>
                               </div>
                               <div className="text-end ms-3">
-                                {(() => {
-                                  const unitPrice = item.discountEnable && item.discountedPrice ? item.discountedPrice : item.price;
-                                  const originalUnitPrice = item.price;
-
-                                  const totalPrice = unitPrice * item.quantity;
-                                  const originalTotalPrice = originalUnitPrice * item.quantity;
-
-                                  return (
-                                    <>
-                                      {totalPrice < originalTotalPrice && (
-                                        <div className="text-muted text-decoration-line-through" style={{ fontSize: '0.875rem', lineHeight: '1' }}>
-                                          {formatPrice(originalTotalPrice)}
-                                        </div>
-                                      )}
-                                      <div className="fw-bold text-primary">
-                                        {formatPrice(totalPrice)}
-                                      </div>
-                                    </>
-                                  );
-                                })()}
+                                {hasDiscount && (
+                                  <div className="text-muted text-decoration-line-through" style={{ fontSize: '0.875rem', lineHeight: '1' }}>
+                                    {formatPrice(originalPrice * item.quantity)}
+                                  </div>
+                                )}
+                                <div className="fw-bold text-primary">
+                                  {formatPrice(finalPrice * item.quantity)}
+                                </div>
                               </div>
                             </div>
                           </div>
