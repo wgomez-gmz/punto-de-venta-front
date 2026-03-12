@@ -43,6 +43,30 @@ export const updateUserStatus = async (id, status, token) => {
   return api.patch(`/users/${id}/status`, { status }, token);
 };
 
+export const requestPasswordReset = async (email) => {
+  return api.post('/users/forgot-password', { email });
+};
+
+export const validateEmailVerificationToken = async (token) => {
+  return api.get(`/users/verify-email/validate?token=${encodeURIComponent(token)}`);
+};
+
+export const verifyEmail = async (token) => {
+  return api.post('/users/verify-email', { token });
+};
+
+export const resendVerificationEmail = async (email) => {
+  return api.post('/users/resend-verification-email', { email });
+};
+
+export const validatePasswordResetToken = async (token) => {
+  return api.get(`/users/reset-password/validate?token=${encodeURIComponent(token)}`);
+};
+
+export const resetPassword = async (token, password) => {
+  return api.post('/users/reset-password', { token, password });
+};
+
 // Product Management
 export const createProduct = async (productData, token) => {
   return api.post('/products', productData, token);

@@ -4,6 +4,8 @@ import Login from '../views/admin/Login';
 import LoginClient from '../views/client/LoginClient';
 import Register from '../views/client/Register';
 import ForgotPassword from '../views/client/ForgotPassword';
+import ResetPassword from '../views/client/ResetPassword';
+import VerifyEmail from '../views/client/VerifyEmail';
 import AdminLayout from '../components/AdminLayout';
 import AdminDashboard from '../views/admin/AdminDashboard';
 import ProductAdmin from '../views/admin/ProductAdmin';
@@ -72,6 +74,8 @@ const AppRouter = () => {
         <Route path="login" element={<LoginClient />} />
         <Route path="register" element={<Register />} />
         <Route path="forgot-password" element={<ForgotPassword />} />
+        <Route path="reset-password" element={<ResetPassword />} />
+        <Route path="verify-email" element={<VerifyEmail />} />
         <Route index element={<ProductList />} />
         <Route path="products" element={<ProductList />} />
         <Route path="products/:id" element={<ProductDetails />} />
